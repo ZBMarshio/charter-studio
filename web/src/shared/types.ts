@@ -1,5 +1,5 @@
 /**
- * Charter-Live2D Shared Data Contracts
+ * Charter Studio Shared Data Contracts
  *
  * SINGLE SOURCE OF TRUTH across:
  *   - web/src/engine/   (Antigravity: 2.5D renderer, eye masks, spring physics)

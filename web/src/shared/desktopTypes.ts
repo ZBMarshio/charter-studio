@@ -43,6 +43,8 @@ export interface CharterDesktopBridge {
   popupContextMenu(payload: DesktopContextMenuPayload): void;
   onMenuAction(callback: (action: DesktopMenuAction) => void): () => void;
   onTrayAction(callback: (action: string) => void): () => void;
+  setGlobalCursorTracking(enabled: boolean): void;
+  onGlobalCursor(callback: (nx: number, ny: number) => void): () => void;
 }
 
 declare global {

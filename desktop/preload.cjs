@@ -51,4 +51,16 @@ contextBridge.exposeInMainWorld('charterDesktop', {
     ipcRenderer.on('widget:tray-action', handler);
     return () => ipcRenderer.removeListener('widget:tray-action', handler);
   },
+  setGlobalCursorTracking(enabled) {
+    ipcRenderer.send('widget:set-global-cursor-tracking', Boolean(enabled));
+  },
+  onGlobalCursor(callback) {
+    const handler = (_event, payload) => {
+      if (payload && typeof payload.nx === 'number' && typeof payload.ny === 'number') {
+        callback(payload.nx, payload.ny);
+      }
+    };
+    ipcRenderer.on('widget:global-cursor', handler);
+    return () => ipcRenderer.removeListener('widget:global-cursor', handler);
+  },
 });

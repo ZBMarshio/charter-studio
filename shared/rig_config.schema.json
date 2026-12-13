@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://charter-live2d.local/schemas/rig_config.schema.json",
-  "title": "Charter-Live2D RigConfig",
+  "$id": "https://charter-studio.local/schemas/rig_config.schema.json",
+  "title": "Charter Studio RigConfig",
   "description": "Shared rig and layer layout contract produced by tools/process_layers.py and consumed by web/src/engine/. Naming convention: L = viewer/screen left (amber-gold eye, star ear-cuff), R = viewer/screen right (ice-cyan eye, beauty mark, pearl bow).",
   "type": "object",
   "required": ["version", "canvas", "baseImage", "layers"],

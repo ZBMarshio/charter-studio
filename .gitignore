@@ -3,8 +3,9 @@ node_modules/
 web/dist/
 desktop/dist/
 
-# Local quarantine & temporary QA outputs
+# Local quarantine, handover notes & temporary QA outputs
 _unused_trash/
+HANDOVER.md
 **/_qa_composite.png
 **/_qa_report.json
 *.log
@@ -13,7 +14,8 @@ _unused_trash/
 assets/raw_layers/
 assets/skins/*/raw_layers/
 
-# Python & OS caches
+# Python, shortcuts & OS caches
+*.lnk
 __pycache__/
 *.py[cod]
 .venv/

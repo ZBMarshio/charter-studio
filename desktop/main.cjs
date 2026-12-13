@@ -82,6 +82,70 @@ let dragging = false;
 let dragStartCursor = { x: 0, y: 0 };
 let dragStartWinPos = [0, 0];
 
+let globalCursorTimer = null;
+let globalCursorEnabled = false;
+let lastCursorSampleKey = '';
+
+function emitGlobalCursor(force = false) {
+  if (!globalCursorEnabled || dragging || !mainWin || mainWin.isDestroyed() || !mainWin.isVisible()) {
+    return;
+  }
+  const cur = screen.getCursorScreenPoint();
+  const bounds = mainWin.getBounds();
+  const sampleKey = `${cur.x},${cur.y}|${bounds.x},${bounds.y},${bounds.width},${bounds.height}|${panelOpen ? 1 : 0}`;
+  if (!force && sampleKey === lastCursorSampleKey) return;
+  lastCursorSampleKey = sampleKey;
+
+  const stageW = panelOpen ? Math.max(120, bounds.width - PANEL_EXTRA_WIDTH) : bounds.width;
+  const stageH = bounds.height;
+  const originX = bounds.x + stageW * 0.5;
+  const originY = bounds.y + stageH * 0.45;
+
+  const display = screen.getDisplayMatching(bounds);
+  const wa = display.workArea;
+
+  // Asymmetric per-direction span: corner-docked widgets smoothly track the entire screen
+  // while staying responsive when the cursor moves toward the closer screen edge.
+  const spanLeft = Math.max(stageW * 0.65, Math.min(originX - wa.x, wa.width * 0.72));
+  const spanRight = Math.max(stageW * 0.65, Math.min(wa.x + wa.width - originX, wa.width * 0.72));
+  const spanUp = Math.max(stageH * 0.65, Math.min(originY - wa.y, wa.height * 0.72));
+  const spanDown = Math.max(stageH * 0.65, Math.min(wa.y + wa.height - originY, wa.height * 0.72));
+
+  const dx = cur.x - originX;
+  const dy = cur.y - originY;
+  const rawX = dx < 0 ? dx / spanLeft : dx / spanRight;
+  const rawY = dy < 0 ? dy / spanUp : dy / spanDown;
+
+  const shapeAxis = (v) => {
+    const abs = Math.abs(v);
+    if (abs < 1e-4) return 0;
+    return Math.sign(v) * Math.min(1.15, Math.pow(Math.min(abs, 1.35), 0.72) * 1.05);
+  };
+
+  mainWin.webContents.send('widget:global-cursor', {
+    nx: shapeAxis(rawX),
+    ny: shapeAxis(rawY),
+  });
+}
+
+function setGlobalCursorTracking(enabled) {
+  const next = Boolean(enabled);
+  if (next === globalCursorEnabled) {
+    if (next) emitGlobalCursor(true);
+    return;
+  }
+  globalCursorEnabled = next;
+  lastCursorSampleKey = '';
+  if (globalCursorTimer) {
+    clearInterval(globalCursorTimer);
+    globalCursorTimer = null;
+  }
+  if (globalCursorEnabled) {
+    emitGlobalCursor(true);
+    globalCursorTimer = setInterval(() => emitGlobalCursor(false), 16);
+  }
+}
+
 function startStaticServer() {
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
@@ -440,6 +504,11 @@ ipcMain.on('widget:drag-move', () => {
 
 ipcMain.on('widget:drag-end', () => {
   dragging = false;
+  if (globalCursorEnabled) emitGlobalCursor(true);
+});
+
+ipcMain.on('widget:set-global-cursor-tracking', (_event, enabled) => {
+  setGlobalCursorTracking(enabled);
 });
 
 ipcMain.on('widget:set-panel-open', (_event, open) => {
@@ -715,6 +784,7 @@ if (!gotLock) {
   });
 
   app.on('window-all-closed', () => {
+    setGlobalCursorTracking(false);
     staticServer?.close();
     app.quit();
   });

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://charter-live2d.local/schemas/avatar_manifest.schema.json",
-  "title": "Charter-Live2D AvatarManifest",
+  "$id": "https://charter-studio.local/schemas/avatar_manifest.schema.json",
+  "title": "Charter Studio AvatarManifest",
   "description": "Extensible four-layer avatar catalog: Skins (body proportions e.g. 2K / Chibi), Outfits (layer overrides reusing the head), Accessories (toggleable attachments), and Expression Overlays (sticker/effect PNG layers).",
   "type": "object",
   "required": ["version", "character", "defaultSkinId", "skins"],

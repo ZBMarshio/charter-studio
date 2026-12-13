@@ -17,7 +17,8 @@ import {
   type WebcamTrackerTelemetry,
 } from './shared/trackingTypes';
 
-const PREFS_STORAGE_KEY = 'charter-live2d:prefs:v1';
+const PREFS_STORAGE_KEY = 'charter-studio:prefs:v1';
+const LEGACY_PREFS_STORAGE_KEY = 'charter-live2d:prefs:v1';
 
 interface SavedPrefs {
   uiHidden?: boolean;
@@ -33,7 +34,7 @@ interface SavedPrefs {
 
 function loadSavedPrefs(): SavedPrefs {
   try {
-    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY) ?? localStorage.getItem(LEGACY_PREFS_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as SavedPrefs;
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -405,7 +406,7 @@ async function bootstrap(): Promise<void> {
             <span class="stage-badge-dot amber"></span>
             <span class="stage-badge-dot cyan"></span>
           </span>
-          <span id="stage-badge-title">CHARTER-LIVE2D · 2K ATELIER</span>
+          <span id="stage-badge-title">CHARTER STUDIO · 2K ATELIER</span>
         </div>
         <div class="stage-hint">滚轮缩放 · 拖拽平移 · 右键快捷菜单 · H 隐藏界面</div>
       </main>
@@ -579,7 +580,7 @@ async function bootstrap(): Promise<void> {
     const wardrobe = stage.getWardrobeState();
     const activeSkin = manifest?.skins.find((s) => s.id === wardrobe.skinId);
     const badgeSuffix = activeSkin?.badge ? `${activeSkin.badge} ATELIER` : '2K ATELIER';
-    const nextTitle = `CHARTER-LIVE2D · ${badgeSuffix}`;
+    const nextTitle = `CHARTER STUDIO · ${badgeSuffix}`;
     if (badgeTitle.textContent !== nextTitle) {
       badgeTitle.textContent = nextTitle;
     }
@@ -682,6 +683,27 @@ async function bootstrap(): Promise<void> {
       } else if (action === 'calibrate') {
         webcamHud.calibrate();
       }
+    });
+
+    // Global OS-level cursor tracking in mouse-follow mode so gaze continues smoothly outside the transparent widget box
+    let lastGlobalCursorTracking = false;
+    const syncGlobalCursorTracking = (mode: TrackingMode) => {
+      const enabled = mode === 'mouse';
+      stage.setExternalPointerMode(enabled);
+      if (enabled !== lastGlobalCursorTracking) {
+        lastGlobalCursorTracking = enabled;
+        desktop.setGlobalCursorTracking(enabled);
+      }
+    };
+    desktop.onGlobalCursor((nx, ny) => {
+      stage.setPointerTarget(nx, ny);
+    });
+    stage.subscribe((_params, options) => {
+      syncGlobalCursorTracking(options.trackingMode);
+    });
+    syncGlobalCursorTracking(stage.getOptions().trackingMode);
+    window.addEventListener('beforeunload', () => {
+      desktop.setGlobalCursorTracking(false);
     });
   }
 

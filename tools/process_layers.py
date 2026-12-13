@@ -1,4 +1,4 @@
-"""Convert green-screen layer art into aligned RGBA sprites and a Live2D rig."""
+"""Convert green-screen layer art into aligned RGBA sprites and a 2.5D avatar rig."""
 
 import argparse
 import json

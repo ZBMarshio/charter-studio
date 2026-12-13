@@ -9,8 +9,8 @@
 1. **绝不要在一个对话里连续改 13 次！**
    每次拆新图层时，请**新建对话**（或重新上传原始参考图），只放「对应参考图 + 当层提示词」。这样每张零件都以原图为唯一标尺，不会越画越歪。
 2. **用哪张图做底图？（分两组，清晰度直接翻倍）**
-   - **全身大件（3 张：`01_tail`、`02_hair_back`、`03_body`）** → 上传 [assets/base-2K.png](file:///c:/miniapp/charter-live2D/assets/base-2K.png)（2:3 竖版）
-   - **头部与五官（10 张：`04`~`13`）** → 上传我刚帮你无损裁好的高清特写 [assets/head_crop.png](file:///c:/miniapp/charter-live2D/assets/head_crop.png)（1:1 正方形）
+   - **全身大件（3 张：`01_tail`、`02_hair_back`、`03_body`）** → 上传 [assets/base-2K.png](../assets/base-2K.png)（2:3 竖版）
+   - **头部与五官（10 张：`04`~`13`）** → 上传我刚帮你无损裁好的高清特写 [assets/head_crop.png](../assets/head_crop.png)（1:1 正方形）
      > 这样做的好处：眼睛、睫毛、眉毛、小虎牙和蝴蝶结在 1:1 头部特写里像素面积翻倍，Gemini 拆出来无比锐利，而且我们的脚本会自动按 `assets/head_crop_meta.json` 精确拼回 2K 全身原位！
 3. **左右对称部件合并出图，帮你省一半时间**
    眼白、瞳孔、眼眶睫毛、眉毛、猫耳这 5 组左右对称零件，**每组只需生成 1 张图**（同时包含左右两边），我们的 Python 脚本会自动按中轴线把它们精准拆成 `_L`（画面左）和 `_R`（画面右）两张独立素材。
@@ -72,7 +72,7 @@ Using the attached anime character illustration as an exact pixel-aligned refere
 
 ## 三、Part B：高清头部特写部件（全部上传 `assets/head_crop.png`）
 
-> 下面 10 组**全部上传 1:1 正方形特写图 [assets/head_crop.png](file:///c:/miniapp/charter-live2D/assets/head_crop.png)**，不要传全身图！
+> 下面 10 组**全部上传 1:1 正方形特写图 [assets/head_crop.png](../assets/head_crop.png)**，不要传全身图！
 
 ### 4. `04_head_base.png` — 纯净无五官脸底 + 脖子
 * **上传图片**：`assets/head_crop.png`
@@ -257,7 +257,7 @@ assets/raw_layers/
 ## 五、表情进阶补强包（强烈推荐！补这 3 张表情直接活过来！）
 
 > **为什么要补这 3 张？**
-> 基础版只有「冷萌一字闭嘴」直接跳「大张口虎牙」，眼睛只有「睁眼」和「下弯睡觉闭眼」，中间缺少过渡表情。下面 3 张全部继续上传 **1:1 高清头部特写 [assets/head_crop.png](file:///c:/miniapp/charter-live2D/assets/head_crop.png)**，各自新建一个 Gemini Pro 对话生成，保存到 `assets/raw_layers/` 即可！
+> 基础版只有「冷萌一字闭嘴」直接跳「大张口虎牙」，眼睛只有「睁眼」和「下弯睡觉闭眼」，中间缺少过渡表情。下面 3 张全部继续上传 **1:1 高清头部特写 [assets/head_crop.png](../assets/head_crop.png)**，各自新建一个 Gemini Pro 对话生成，保存到 `assets/raw_layers/` 即可！
 
 ### 14. `07c_eyelids_happy.png` — 开心弯弯笑眼睫毛（`⌒ ⌒`，用于虎牙轻笑 & 俏皮 Wink！）
 * **上传图片**：`assets/head_crop.png`

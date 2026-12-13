@@ -1,7 +1,7 @@
 import type { AvatarStageController } from './types';
 
 /**
- * Charter-Live2D Stage 2 Webcam Face-Tracking Shared Contract
+ * Charter Studio Stage 2 Webcam Face-Tracking Shared Contract
  *
  * SINGLE SOURCE OF TRUTH between:
  *   - web/src/main.ts      (Antigravity: lifecycle, Porcelain Atelier webcam HUD)

@@ -199,7 +199,7 @@ function createBlushTexture(): Texture {
 }
 
 /**
- * Charter-Live2D v0.2 Soft-Body Mesh Deformation Stage Engine (PixiJS v8)
+ * Charter Studio v0.2 Soft-Body Mesh Deformation Stage Engine (PixiJS v8)
  *
  * Synthesizes proven open-source Live2D techniques from `nano-live2d-studio`, `iki`,
  * and `mesh-avatar-studio`:
@@ -313,6 +313,7 @@ export class AvatarStage implements AvatarStageController {
   // Smooth mouse follow
   private pointerTarget = { x: 0, y: 0 };
   private pointerSmooth = { x: 0, y: 0 };
+  private externalPointerActive = false;
 
   // Camera pan & zoom
   private panX = 0;
@@ -341,12 +342,14 @@ export class AvatarStage implements AvatarStageController {
     this.hostEl = hostEl;
 
     this.onWindowPointerMove = (e: PointerEvent) => {
-      const rect = this.hostEl.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-        this.pointerTarget.x = clamp(nx, -1.15, 1.15);
-        this.pointerTarget.y = clamp(ny, -1.15, 1.15);
+      if (!this.externalPointerActive) {
+        const rect = this.hostEl.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+          this.pointerTarget.x = clamp(nx, -1.15, 1.15);
+          this.pointerTarget.y = clamp(ny, -1.15, 1.15);
+        }
       }
 
       if (this.isPanning && !this.draggingPivotId) {
@@ -747,6 +750,15 @@ export class AvatarStage implements AvatarStageController {
   public setCanvasPanEnabled(enabled: boolean): void {
     this.canvasPanEnabled = enabled;
     if (!enabled) this.isPanning = false;
+  }
+
+  public setExternalPointerMode(active: boolean): void {
+    this.externalPointerActive = active;
+  }
+
+  public setPointerTarget(nx: number, ny: number): void {
+    this.pointerTarget.x = clamp(nx, -1.15, 1.15);
+    this.pointerTarget.y = clamp(ny, -1.15, 1.15);
   }
 
   public isPointOnAvatar(clientX: number, clientY: number): boolean {

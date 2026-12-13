@@ -29,9 +29,9 @@
 ## 快速启动
 
 ### 方式一：桌面透明挂件（推荐）
-直接双击根目录的 [start_avatar.bat](start_avatar.bat)（或桌面快捷方式 `Charter Studio`）：
-- 首次启动会自动安装依赖并构建前端产物；
-- 之后启动约 1 秒直达透明桌面挂件，无常驻命令行黑框。
+直接双击根目录的 [start_avatar.bat](start_avatar.bat)：
+- 首次启动会自动安装依赖、构建前端产物，并在**项目根目录与 Windows 桌面**自动创建静默启动快捷方式 `Charter Studio.lnk`；
+- 之后直接双击根目录或桌面的 `Charter Studio` 快捷方式即可约 1 秒直达透明桌面挂件，无常驻命令行黑框（若移动过文件夹，可运行 `start_avatar.bat shortcut` 一键刷新快捷方式路径）。
 
 ### 方式二：浏览器网页舞台
 ```powershell
