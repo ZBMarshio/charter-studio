@@ -1,0 +1,83 @@
+{
+  "version": "1.0.0",
+  "character": {
+    "id": "star-cat-girl",
+    "name": "星链雾蓝异瞳猫娘",
+    "description": "雾蓝渐变长发、暖琥珀金×冰晶青蓝异色瞳、左耳银星耳环、右耳深蓝丝绒彩虹珠蝴蝶结。",
+    "sheets": []
+  },
+  "defaultSkinId": "default",
+  "skins": [
+    {
+      "id": "default",
+      "name": "常服 2K 立绘",
+      "badge": "2K",
+      "rigUrl": "/assets/layers/rig_config.json",
+      "layerBaseUrl": "/assets/layers",
+      "cameraPresets": [
+        { "id": "full", "name": "全身构图", "zoom": 0.94, "offsetY": 0 },
+        { "id": "half", "name": "半身展示", "zoom": 1.72, "offsetY": 385 },
+        { "id": "face", "name": "脸部特写", "zoom": 2.35, "offsetY": 660 }
+      ],
+      "defaultOutfitId": "winter_coat",
+      "outfits": [
+        {
+          "id": "winter_coat",
+          "name": "冬日毛领制服",
+          "layerOverrides": {},
+          "extraLayers": []
+        }
+      ],
+      "accessories": [
+        {
+          "id": "hair_bow",
+          "name": "丝绒彩虹珠蝴蝶结",
+          "defaultVisible": true,
+          "layerIds": ["hair_bow"]
+        }
+      ],
+      "overlays": [],
+      "extraExpressions": []
+    },
+    {
+      "id": "chibi",
+      "name": "Q版大头娃娃",
+      "badge": "CHIBI",
+      "rigUrl": "/assets/skins/chibi/layers/rig_config.json",
+      "layerBaseUrl": "/assets/skins/chibi/layers",
+      "cameraPresets": [
+        { "id": "full", "name": "全身构图", "zoom": 1.06, "offsetY": -55 },
+        { "id": "half", "name": "半身展示", "zoom": 1.42, "offsetY": 90 },
+        { "id": "face", "name": "脸部特写", "zoom": 1.91, "offsetY": 294 }
+      ],
+      "tuning": {
+        "noNeckLock": true,
+        "mouthOpenFangScale": 1.0,
+        "mouthOpenFangOffsetY": -6,
+        "happyEyelidDropY": 64,
+        "eyeGazeScale": 2.1,
+        "blushOffsetY": 115,
+        "blushScale": 1.85
+      },
+      "defaultOutfitId": "winter_coat_chibi",
+      "outfits": [
+        {
+          "id": "winter_coat_chibi",
+          "name": "冬日毛领 Q版",
+          "layerOverrides": {},
+          "extraLayers": []
+        }
+      ],
+      "accessories": [
+        {
+          "id": "hair_bow",
+          "name": "丝绒彩虹珠蝴蝶结",
+          "defaultVisible": true,
+          "layerIds": ["hair_bow"]
+        }
+      ],
+      "overlays": [],
+      "extraExpressions": []
+    }
+  ]
+}

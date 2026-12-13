@@ -1,0 +1,14 @@
+{
+    "source":  "assets/base-2K.png",
+    "height":  1024,
+    "x":  506,
+    "head_x_range":  [
+                         664,
+                         1372
+                     ],
+    "source_height":  3072,
+    "y":  80,
+    "width":  1024,
+    "source_width":  2048,
+    "crop_file":  "assets/head_crop.png"
+}

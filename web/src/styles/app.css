@@ -1,0 +1,704 @@
+:root {
+  --atelier-bg: #f4f6fb;
+  --atelier-surface: #ffffff;
+  --atelier-panel: #f8f9fc;
+  --atelier-border: #e2e7f2;
+  --atelier-ink: #1c2541;
+  --atelier-ink-sub: #5c6784;
+  --atelier-ink-muted: #8e98b3;
+  --atelier-accent: #6382d6;
+  --atelier-amber: #e09f35;
+  --atelier-cyan: #3cb0e5;
+  --font-sans: 'Inter', 'PingFang SC', 'Microsoft YaHei UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  color: var(--atelier-ink);
+  background: var(--atelier-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.studio-shell {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.stage-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  cursor: grab;
+  transition: background-color 0.2s ease;
+}
+
+.stage-viewport:active {
+  cursor: grabbing;
+}
+
+/* Stage background modes (No glassmorphism — crisp solid architectural finishes) */
+.stage-viewport[data-bg-mode='studio'] {
+  background-color: #f6f7fb;
+  background-image:
+    linear-gradient(to right, rgba(28, 37, 65, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(28, 37, 65, 0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.stage-viewport[data-bg-mode='dark'] {
+  background-color: #161b2a;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.stage-viewport[data-bg-mode='greenscreen'] {
+  background-color: #00ff00;
+  background-image: none;
+}
+
+.stage-viewport[data-bg-mode='transparent'] {
+  background-color: #eceff6;
+  background-image:
+    linear-gradient(45deg, #dce1ec 25%, transparent 25%),
+    linear-gradient(-45deg, #dce1ec 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #dce1ec 75%),
+    linear-gradient(-45deg, transparent 75%, #dce1ec 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+}
+
+.stage-badge {
+  position: absolute;
+  left: 20px;
+  top: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-border);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--atelier-ink);
+  box-shadow: 0 1px 2px rgba(28, 37, 65, 0.05);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.stage-badge-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.stage-badge-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.stage-badge-dot.amber {
+  background: var(--atelier-amber);
+}
+
+.stage-badge-dot.cyan {
+  background: var(--atelier-cyan);
+}
+
+.stage-hint {
+  position: absolute;
+  left: 20px;
+  bottom: 16px;
+  padding: 5px 10px;
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-border);
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--atelier-ink-sub);
+  pointer-events: none;
+  z-index: 5;
+  transition: opacity 0.16s ease;
+}
+
+.stage-viewport.has-webcam-hud .stage-hint {
+  opacity: 0;
+}
+
+/* Porcelain & Twilight Ink Atelier Webcam HUD (strictly solid surfaces, zero glassmorphism) */
+.webcam-hud {
+  position: absolute;
+  left: 20px;
+  bottom: 18px;
+  width: 244px;
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 4px 16px rgba(28, 37, 65, 0.08);
+  z-index: 12;
+  cursor: default;
+}
+
+.webcam-hud[hidden] {
+  display: none;
+}
+
+.webcam-hud-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 20px;
+}
+
+.webcam-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: var(--atelier-ink-muted);
+}
+
+.webcam-status-dot[data-state='loading'] {
+  background: var(--atelier-amber);
+}
+
+.webcam-status-dot[data-state='locked'] {
+  background: #239b66;
+}
+
+.webcam-status-dot[data-state='searching'] {
+  background: var(--atelier-amber);
+}
+
+.webcam-status-dot[data-state='error'] {
+  background: #d1435b;
+}
+
+.webcam-status-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--atelier-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.webcam-icon-btn {
+  appearance: none;
+  border: 1px solid var(--atelier-border);
+  background: var(--atelier-panel);
+  color: var(--atelier-ink-sub);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.webcam-icon-btn:hover {
+  border-color: var(--atelier-accent);
+  color: var(--atelier-ink);
+}
+
+.webcam-preview-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #1c2541;
+  border: 1px solid var(--atelier-border);
+}
+
+.webcam-preview-wrap[hidden] {
+  display: none;
+}
+
+.webcam-video,
+.webcam-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.webcam-video.mirrored {
+  transform: scaleX(-1);
+}
+
+.webcam-overlay {
+  pointer-events: none;
+}
+
+.webcam-preview-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  text-align: center;
+  font-size: 11px;
+  color: #cdd5e8;
+  background: #1c2541;
+}
+
+.webcam-preview-empty[hidden] {
+  display: none;
+}
+
+.webcam-error {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #8f2336;
+  background: #fdf2f4;
+  border: 1px solid #f2cfd6;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.webcam-error[hidden] {
+  display: none;
+}
+
+.webcam-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.webcam-btn {
+  appearance: none;
+  flex: 1 1 auto;
+  border: 1px solid var(--atelier-border);
+  background: var(--atelier-panel);
+  color: var(--atelier-ink);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 0.14s, background-color 0.14s, color 0.14s;
+}
+
+.webcam-btn:hover:not(:disabled) {
+  border-color: var(--atelier-accent);
+  background: #eef2fb;
+}
+
+.webcam-btn.primary {
+  background: var(--atelier-ink);
+  border-color: var(--atelier-ink);
+  color: #ffffff;
+}
+
+.webcam-btn.primary:hover:not(:disabled) {
+  background: #2b3860;
+  border-color: #2b3860;
+}
+
+.webcam-btn.active {
+  background: #e9effd;
+  border-color: var(--atelier-accent);
+  color: #29469b;
+  font-weight: 600;
+}
+
+.webcam-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.webcam-btn[hidden] {
+  display: none;
+}
+
+.stage-error {
+  position: absolute;
+  inset: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.stage-error-card {
+  max-width: 460px;
+  padding: 18px 22px;
+  background: var(--atelier-surface);
+  border: 1px solid #e6b8bf;
+  border-radius: 10px;
+  color: #8f2336;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.panel-host {
+  flex: 0 0 auto;
+  height: 100%;
+  display: flex;
+  z-index: 10;
+}
+
+/* Temporary minimalist starter dock shown ONLY until Codex delivers web/src/ui/index.ts */
+.starter-panel {
+  width: 320px;
+  height: 100%;
+  background: var(--atelier-panel);
+  border-left: 1px solid var(--atelier-border);
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.starter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--atelier-border);
+}
+
+.starter-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.starter-pill {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #edf1fb;
+  color: var(--atelier-accent);
+  font-weight: 600;
+}
+
+.starter-card {
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.starter-card-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--atelier-ink-muted);
+}
+
+.starter-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.starter-btn {
+  appearance: none;
+  border: 1px solid var(--atelier-border);
+  background: var(--atelier-surface);
+  color: var(--atelier-ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+
+.starter-btn:hover {
+  border-color: var(--atelier-accent);
+  background: #f3f6fd;
+}
+
+.starter-btn.active {
+  border-color: var(--atelier-ink);
+  background: var(--atelier-ink);
+  color: #ffffff;
+}
+
+.starter-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.starter-slider-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--atelier-ink-sub);
+}
+
+.starter-slider-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--atelier-ink);
+}
+
+.starter-slider-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--atelier-accent);
+}
+
+/* Clean window / hidden-UI mode & frameless transparent desktop widget */
+html.clean-transparent,
+body.clean-transparent,
+body.clean-transparent #app,
+html.desktop-widget,
+body.desktop-widget,
+body.desktop-widget #app {
+  background: transparent !important;
+}
+
+.studio-shell.ui-hidden .panel-host,
+.studio-shell.ui-hidden .stage-badge,
+.studio-shell.ui-hidden .stage-hint {
+  display: none !important;
+}
+
+.studio-shell.ui-hidden .stage-viewport[data-bg-mode='transparent'],
+body.desktop-widget .stage-viewport[data-bg-mode='transparent'] {
+  background-color: transparent;
+  background-image: none;
+}
+
+body.desktop-widget .stage-badge,
+body.desktop-widget .stage-hint {
+  display: none !important;
+}
+
+/* Stealth-hide webcam HUD off-screen instead of display:none so Chromium never throttles <video> frames */
+.webcam-hud.hud-stealth,
+.studio-shell.ui-hidden .webcam-hud {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 160px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Right-click Porcelain & Twilight Ink Atelier context menu (solid surfaces, zero glassmorphism) */
+.stage-ctx-menu {
+  position: fixed;
+  z-index: 90;
+  width: 248px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  background: var(--atelier-surface);
+  border: 1px solid var(--atelier-border);
+  border-radius: 11px;
+  padding: 8px;
+  box-shadow: 0 12px 32px rgba(28, 37, 65, 0.14), 0 2px 6px rgba(28, 37, 65, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  user-select: none;
+}
+
+.stage-ctx-menu[hidden] {
+  display: none;
+}
+
+.ctx-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--atelier-border);
+}
+
+.ctx-heading {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--atelier-ink-muted);
+}
+
+.ctx-seg-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ctx-seg-row.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.ctx-btn-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ctx-wrap-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ctx-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ctx-chip,
+.ctx-item,
+.ctx-footer-btn {
+  appearance: none;
+  font-family: var(--font-sans);
+  border: 1px solid var(--atelier-border);
+  background: var(--atelier-panel);
+  color: var(--atelier-ink);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.ctx-chip {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 7px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctx-chip:hover,
+.ctx-item:hover {
+  border-color: var(--atelier-accent);
+  background: #eff3fc;
+  color: var(--atelier-ink);
+}
+
+.ctx-chip.active {
+  background: #e9effd;
+  border-color: var(--atelier-accent);
+  color: #29469b;
+  font-weight: 600;
+}
+
+.ctx-chip.primary {
+  background: var(--atelier-ink);
+  border-color: var(--atelier-ink);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.ctx-chip.primary:hover {
+  background: #2b3860;
+  border-color: #2b3860;
+  color: #ffffff;
+}
+
+.ctx-chip.danger {
+  color: #a12b40;
+  background: #fdf4f6;
+  border-color: #f1d1d8;
+}
+
+.ctx-chip.danger:hover {
+  background: #fbe6ea;
+  border-color: #d1435b;
+  color: #8f2336;
+}
+
+.ctx-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  background: var(--atelier-surface);
+}
+
+.ctx-item.muted {
+  color: var(--atelier-ink-sub);
+  background: var(--atelier-panel);
+}
+
+.ctx-item kbd,
+.ctx-footer-btn kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--atelier-panel);
+  border: 1px solid var(--atelier-border);
+  color: var(--atelier-ink-sub);
+}
+
+.ctx-footer {
+  display: flex;
+}
+
+.ctx-footer-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--atelier-ink);
+  border-color: var(--atelier-ink);
+  color: #ffffff;
+}
+
+.ctx-footer-btn:hover {
+  background: #2b3860;
+  border-color: #2b3860;
+}
+
+.ctx-footer-btn kbd {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}

@@ -1,0 +1,884 @@
+{
+  "version": "1.0.0",
+  "canvas": {
+    "width": 2048,
+    "height": 3072
+  },
+  "baseImage": "assets/base-2K.png",
+  "headCropMeta": {
+    "x": 506,
+    "y": 80,
+    "width": 1024,
+    "height": 1024
+  },
+  "layers": [
+    {
+      "id": "tail",
+      "name": "尾巴",
+      "file": "01_tail.png",
+      "zIndex": 10,
+      "parent": "body",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 999.15,
+        "y": 1430.05
+      },
+      "bbox": {
+        "x": 456,
+        "y": 1276,
+        "width": 639,
+        "height": 1027
+      },
+      "parallax": {
+        "x": 0,
+        "y": 0
+      },
+      "physics": {
+        "stiffness": 28,
+        "damping": 4.5,
+        "mass": 1.2,
+        "maxAngleDeg": 18,
+        "gravity": 0.3
+      },
+      "alignment": {
+        "sourceFile": "01_tail.jpeg",
+        "sourceSpace": "full_body",
+        "dx": 0,
+        "dy": -1,
+        "scale": 1.0,
+        "confidence": 0.743065
+      }
+    },
+    {
+      "id": "hair_back",
+      "name": "后发",
+      "file": "02_hair_back.png",
+      "zIndex": 20,
+      "parent": "head",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1018.5,
+        "y": 304.84
+      },
+      "bbox": {
+        "x": 547,
+        "y": 151,
+        "width": 943,
+        "height": 1282
+      },
+      "parallax": {
+        "x": -18,
+        "y": -8
+      },
+      "physics": {
+        "stiffness": 32,
+        "damping": 5.5,
+        "mass": 1.4,
+        "maxAngleDeg": 8,
+        "gravity": 0.4
+      },
+      "alignment": {
+        "sourceFile": "02_hair_back.jpeg",
+        "sourceSpace": "full_body",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.123203
+      }
+    },
+    {
+      "id": "collar_back",
+      "name": "高领后缘",
+      "file": "03b_collar_back.png",
+      "zIndex": 22,
+      "parent": "body",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1022.0,
+        "y": 2975.0
+      },
+      "bbox": {
+        "x": 970,
+        "y": 612,
+        "width": 125,
+        "height": 49
+      },
+      "parallax": {
+        "x": 0,
+        "y": 0
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "03_body.jpeg",
+        "sourceSpace": "full_body",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.979656
+      }
+    },
+    {
+      "id": "neck",
+      "name": "颈部",
+      "file": "04a_neck.png",
+      "zIndex": 23,
+      "parent": "body",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1032.0,
+        "y": 753.0
+      },
+      "bbox": {
+        "x": 974,
+        "y": 589,
+        "width": 116,
+        "height": 164
+      },
+      "parallax": {
+        "x": 0,
+        "y": 0
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "04_head_base.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.176025
+      }
+    },
+    {
+      "id": "body",
+      "name": "身体",
+      "file": "03_body.png",
+      "zIndex": 30,
+      "parent": "body",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1022.0,
+        "y": 2975.0
+      },
+      "bbox": {
+        "x": 547,
+        "y": 603,
+        "width": 950,
+        "height": 2372
+      },
+      "parallax": {
+        "x": 0,
+        "y": 0
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "03_body.jpeg",
+        "sourceSpace": "full_body",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.979656
+      }
+    },
+    {
+      "id": "head_base",
+      "name": "脸底",
+      "file": "04_head_base.png",
+      "zIndex": 32,
+      "parent": "head",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1034.5,
+        "y": 623.16
+      },
+      "bbox": {
+        "x": 857,
+        "y": 195,
+        "width": 355,
+        "height": 446
+      },
+      "parallax": {
+        "x": 8,
+        "y": 5
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "04_head_base.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.176025
+      }
+    },
+    {
+      "id": "eye_white_L",
+      "name": "左眼白",
+      "file": "05_eye_white_L.png",
+      "zIndex": 50,
+      "parent": "eye_L",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 928.5,
+        "y": 484.0
+      },
+      "bbox": {
+        "x": 869,
+        "y": 451,
+        "width": 119,
+        "height": 66
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "05_eye_whites.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.638095
+      }
+    },
+    {
+      "id": "eye_white_R",
+      "name": "右眼白",
+      "file": "06_eye_white_R.png",
+      "zIndex": 51,
+      "parent": "eye_R",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1088.0,
+        "y": 486.0
+      },
+      "bbox": {
+        "x": 1016,
+        "y": 454,
+        "width": 144,
+        "height": 64
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "05_eye_whites.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.638095
+      }
+    },
+    {
+      "id": "iris_L",
+      "name": "左虹膜",
+      "file": "07_iris_L.png",
+      "zIndex": 60,
+      "parent": "eye_L",
+      "visible": true,
+      "maskBy": "eye_white_L",
+      "pivot": {
+        "x": 949.5,
+        "y": 475.0
+      },
+      "bbox": {
+        "x": 909,
+        "y": 438,
+        "width": 81,
+        "height": 74
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "06_irises.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.90752
+      }
+    },
+    {
+      "id": "iris_R",
+      "name": "右虹膜",
+      "file": "08_iris_R.png",
+      "zIndex": 61,
+      "parent": "eye_R",
+      "visible": true,
+      "maskBy": "eye_white_R",
+      "pivot": {
+        "x": 1111.0,
+        "y": 476.0
+      },
+      "bbox": {
+        "x": 1075,
+        "y": 435,
+        "width": 72,
+        "height": 82
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "06_irises.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.90752
+      }
+    },
+    {
+      "id": "eyelid_L",
+      "name": "左眼睑",
+      "file": "09_eyelid_L.png",
+      "zIndex": 70,
+      "parent": "eye_L",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 937.5,
+        "y": 473.0
+      },
+      "bbox": {
+        "x": 879,
+        "y": 435,
+        "width": 117,
+        "height": 76
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "07_eyelids.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "eyelid_R",
+      "name": "右眼睑",
+      "file": "10_eyelid_R.png",
+      "zIndex": 71,
+      "parent": "eye_R",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1123.5,
+        "y": 471.0
+      },
+      "bbox": {
+        "x": 1065,
+        "y": 435,
+        "width": 117,
+        "height": 72
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "07_eyelids.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "eyelid_closed_L",
+      "name": "左闭眼",
+      "file": "09b_eyelid_closed_L.png",
+      "zIndex": 72,
+      "parent": "eye_L",
+      "visible": false,
+      "maskBy": null,
+      "pivot": {
+        "x": 938.0,
+        "y": 484.5
+      },
+      "bbox": {
+        "x": 885,
+        "y": 463,
+        "width": 106,
+        "height": 43
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "07b_eyelids_closed.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "eyelid_closed_R",
+      "name": "右闭眼",
+      "file": "10b_eyelid_closed_R.png",
+      "zIndex": 73,
+      "parent": "eye_R",
+      "visible": false,
+      "maskBy": null,
+      "pivot": {
+        "x": 1124.0,
+        "y": 483.5
+      },
+      "bbox": {
+        "x": 1069,
+        "y": 464,
+        "width": 110,
+        "height": 39
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "07b_eyelids_closed.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "eyelid_happy_L",
+      "name": "左笑眼",
+      "file": "09c_eyelid_happy_L.png",
+      "zIndex": 74,
+      "parent": "eye_L",
+      "visible": false,
+      "maskBy": null,
+      "pivot": {
+        "x": 937.0,
+        "y": 462.0
+      },
+      "bbox": {
+        "x": 877,
+        "y": 436,
+        "width": 120,
+        "height": 52
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "07c_eyelids_happy.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "eyelid_happy_R",
+      "name": "右笑眼",
+      "file": "10c_eyelid_happy_R.png",
+      "zIndex": 75,
+      "parent": "eye_R",
+      "visible": false,
+      "maskBy": null,
+      "pivot": {
+        "x": 1127.0,
+        "y": 463.0
+      },
+      "bbox": {
+        "x": 1066,
+        "y": 438,
+        "width": 122,
+        "height": 50
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "07c_eyelids_happy.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "brow_L",
+      "name": "左眉",
+      "file": "11_brow_L.png",
+      "zIndex": 80,
+      "parent": "head",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 938.5,
+        "y": 408.0
+      },
+      "bbox": {
+        "x": 882,
+        "y": 389,
+        "width": 113,
+        "height": 38
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "08_brows.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "brow_R",
+      "name": "右眉",
+      "file": "12_brow_R.png",
+      "zIndex": 81,
+      "parent": "head",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1120.0,
+        "y": 403.5
+      },
+      "bbox": {
+        "x": 1066,
+        "y": 383,
+        "width": 108,
+        "height": 41
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "08_brows.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "mouth_closed",
+      "name": "闭口",
+      "file": "13_mouth_closed.png",
+      "zIndex": 90,
+      "parent": "mouth",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1034.0,
+        "y": 579.5
+      },
+      "bbox": {
+        "x": 1017,
+        "y": 574,
+        "width": 34,
+        "height": 11
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "09_mouth_closed.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "mouth_open_fang",
+      "name": "张口露牙",
+      "file": "14_mouth_open_fang.png",
+      "zIndex": 91,
+      "parent": "mouth",
+      "visible": false,
+      "maskBy": null,
+      "pivot": {
+        "x": 1030.5,
+        "y": 582.0
+      },
+      "bbox": {
+        "x": 948,
+        "y": 525,
+        "width": 165,
+        "height": 114
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "10_mouth_open_fang.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "mouth_smile",
+      "name": "微笑闭口",
+      "file": "13b_mouth_smile.png",
+      "zIndex": 92,
+      "parent": "mouth",
+      "visible": false,
+      "maskBy": null,
+      "pivot": {
+        "x": 1031.0,
+        "y": 578.0
+      },
+      "bbox": {
+        "x": 993,
+        "y": 549,
+        "width": 76,
+        "height": 58
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "09b_mouth_smile.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "mouth_small_o",
+      "name": "微张小口",
+      "file": "14b_mouth_small_o.png",
+      "zIndex": 93,
+      "parent": "mouth",
+      "visible": false,
+      "maskBy": null,
+      "pivot": {
+        "x": 1033.5,
+        "y": 573.0
+      },
+      "bbox": {
+        "x": 995,
+        "y": 541,
+        "width": 77,
+        "height": 64
+      },
+      "parallax": {
+        "x": 15,
+        "y": 9
+      },
+      "physics": null,
+      "alignment": {
+        "sourceFile": "10b_mouth_small_o.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.0
+      }
+    },
+    {
+      "id": "ear_L",
+      "name": "左耳",
+      "file": "15_ear_L.png",
+      "zIndex": 100,
+      "parent": "head",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 904.4,
+        "y": 316.8
+      },
+      "bbox": {
+        "x": 731,
+        "y": 140,
+        "width": 204,
+        "height": 208
+      },
+      "parallax": {
+        "x": 10,
+        "y": 6
+      },
+      "physics": {
+        "stiffness": 68,
+        "damping": 7.0,
+        "mass": 0.5,
+        "maxAngleDeg": 10,
+        "gravity": 0.1
+      },
+      "alignment": {
+        "sourceFile": "11_ears.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.581989
+      }
+    },
+    {
+      "id": "ear_R",
+      "name": "右耳",
+      "file": "16_ear_R.png",
+      "zIndex": 101,
+      "parent": "head",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1137.55,
+        "y": 313.25
+      },
+      "bbox": {
+        "x": 1108,
+        "y": 139,
+        "width": 197,
+        "height": 205
+      },
+      "parallax": {
+        "x": 10,
+        "y": 6
+      },
+      "physics": {
+        "stiffness": 68,
+        "damping": 7.0,
+        "mass": 0.5,
+        "maxAngleDeg": 10,
+        "gravity": 0.1
+      },
+      "alignment": {
+        "sourceFile": "11_ears.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.581989
+      }
+    },
+    {
+      "id": "hair_front",
+      "name": "前发",
+      "file": "17_hair_front.png",
+      "zIndex": 110,
+      "parent": "head",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1015.5,
+        "y": 241.8
+      },
+      "bbox": {
+        "x": 802,
+        "y": 156,
+        "width": 427,
+        "height": 858
+      },
+      "parallax": {
+        "x": 14,
+        "y": 8
+      },
+      "physics": {
+        "stiffness": 45,
+        "damping": 6.5,
+        "mass": 0.8,
+        "maxAngleDeg": 6,
+        "gravity": 0.25
+      },
+      "alignment": {
+        "sourceFile": "12_hair_front.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.627959
+      }
+    },
+    {
+      "id": "hair_bow",
+      "name": "发饰",
+      "file": "18_hair_bow.png",
+      "zIndex": 120,
+      "parent": "head",
+      "visible": true,
+      "maskBy": null,
+      "pivot": {
+        "x": 1301.5,
+        "y": 346.65
+      },
+      "bbox": {
+        "x": 1073,
+        "y": 200,
+        "width": 457,
+        "height": 419
+      },
+      "parallax": {
+        "x": 16,
+        "y": 9
+      },
+      "physics": {
+        "stiffness": 52,
+        "damping": 6.0,
+        "mass": 0.7,
+        "maxAngleDeg": 12,
+        "gravity": 0.2
+      },
+      "alignment": {
+        "sourceFile": "13_hair_bow.jpeg",
+        "sourceSpace": "head_crop",
+        "dx": 0,
+        "dy": 0,
+        "scale": 1.0,
+        "confidence": 0.97025
+      }
+    }
+  ]
+}

@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://charter-live2d.local/schemas/avatar_manifest.schema.json",
+  "title": "Charter-Live2D AvatarManifest",
+  "description": "Extensible four-layer avatar catalog: Skins (body proportions e.g. 2K / Chibi), Outfits (layer overrides reusing the head), Accessories (toggleable attachments), and Expression Overlays (sticker/effect PNG layers).",
+  "type": "object",
+  "required": ["version", "character", "defaultSkinId", "skins"],
+  "properties": {
+    "version": { "type": "string", "const": "1.0.0" },
+    "character": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "sheets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name", "file"],
+            "properties": {
+              "id": { "type": "string" },
+              "name": { "type": "string" },
+              "file": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "defaultSkinId": { "type": "string" },
+    "skins": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "rigUrl", "cameraPresets"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "badge": { "type": "string" },
+          "rigUrl": { "type": "string" },
+          "layerBaseUrl": { "type": "string" },
+          "cameraPresets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "zoom", "offsetY"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "zoom": { "type": "number" },
+                "offsetY": { "type": "number" }
+              }
+            }
+          },
+          "tuning": {
+            "type": "object",
+            "description": "Optional per-skin proportion tuning (e.g. Chibi mouth/eye/blush scale)",
+            "properties": {
+              "noNeckLock": { "type": "boolean" },
+              "mouthOpenFangScale": { "type": "number" },
+              "mouthOpenFangOffsetY": { "type": "number" },
+              "happyEyelidDropY": { "type": "number" },
+              "eyeGazeScale": { "type": "number" },
+              "blushOffsetY": { "type": "number" },
+              "blushScale": { "type": "number" }
+            }
+          },
+          "defaultOutfitId": { "type": "string" },
+          "outfits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "layerOverrides": {
+                  "type": "object",
+                  "description": "Map of layerId -> replacement image URL (or null to hide that layer in this outfit)",
+                  "additionalProperties": { "type": ["string", "null"] }
+                },
+                "extraLayers": {
+                  "type": "array",
+                  "description": "Additional LayerConfig entries added by this outfit"
+                }
+              }
+            }
+          },
+          "accessories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name", "defaultVisible"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "defaultVisible": { "type": "boolean" },
+                "layerIds": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "Existing rig layer IDs controlled by this accessory toggle"
+                },
+                "extraLayers": {
+                  "type": "array",
+                  "description": "Standalone LayerConfig entries injected for this accessory"
+                }
+              }
+            }
+          },
+          "overlays": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "name"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" },
+                "hotkey": { "type": "string" },
+                "defaultVisible": { "type": "boolean" },
+                "layerIds": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "extraLayers": {
+                  "type": "array",
+                  "description": "Overlay PNG LayerConfig entries (e.g. starry eyes, sweat drop, sunglasses)"
+                }
+              }
+            }
+          },
+          "extraExpressions": {
+            "type": "array",
+            "description": "Optional skin-specific expression presets appended to the default presets"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://charter-live2d.local/schemas/rig_config.schema.json",
+  "title": "Charter-Live2D RigConfig",
+  "description": "Shared rig and layer layout contract produced by tools/process_layers.py and consumed by web/src/engine/. Naming convention: L = viewer/screen left (amber-gold eye, star ear-cuff), R = viewer/screen right (ice-cyan eye, beauty mark, pearl bow).",
+  "type": "object",
+  "required": ["version", "canvas", "baseImage", "layers"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "canvas": {
+      "type": "object",
+      "required": ["width", "height"],
+      "properties": {
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "baseImage": {
+      "type": "string",
+      "description": "Relative path from project root to master base image, e.g. assets/base-2K.png"
+    },
+    "headCropMeta": {
+      "type": "object",
+      "required": ["x", "y", "width", "height"],
+      "properties": {
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "width": { "type": "integer", "minimum": 1 },
+        "height": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "file", "zIndex", "parent", "pivot", "bbox", "visible"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "file": { "type": "string", "description": "Filename inside assets/layers/, e.g. 01_tail.png" },
+          "zIndex": { "type": "integer" },
+          "parent": {
+            "type": "string",
+            "enum": ["root", "body", "head", "eye_L", "eye_R", "ear_L", "ear_R", "mouth"]
+          },
+          "slot": {
+            "type": "string",
+            "enum": ["base", "outfit", "accessory", "overlay"],
+            "description": "Optional semantic slot for wardrobe/accessory/overlay management"
+          },
+          "pivot": {
+            "type": "object",
+            "description": "Rotation/scale pivot in master canvas pixel coordinates",
+            "required": ["x", "y"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" }
+            }
+          },
+          "bbox": {
+            "type": "object",
+            "description": "Tight non-transparent bounding box in master canvas pixel coordinates",
+            "required": ["x", "y", "width", "height"],
+            "properties": {
+              "x": { "type": "integer" },
+              "y": { "type": "integer" },
+              "width": { "type": "integer", "minimum": 0 },
+              "height": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "visible": { "type": "boolean" },
+          "maskBy": {
+            "type": ["string", "null"],
+            "description": "Optional layer id used as stencil mask (e.g. eye_white_L masks iris_L)"
+          },
+          "parallax": {
+            "type": "object",
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" }
+            }
+          },
+          "physics": {
+            "type": ["object", "null"],
+            "properties": {
+              "stiffness": { "type": "number" },
+              "damping": { "type": "number" },
+              "mass": { "type": "number" },
+              "maxAngleDeg": { "type": "number" },
+              "gravity": { "type": "number" }
+            }
+          },
+          "alignment": {
+            "type": "object",
+            "description": "Diagnostic metrics recorded by process_layers.py",
+            "properties": {
+              "sourceFile": { "type": "string" },
+              "sourceSpace": { "type": "string", "enum": ["full_body", "head_crop"] },
+              "dx": { "type": "number" },
+              "dy": { "type": "number" },
+              "scale": { "type": "number" },
+              "confidence": { "type": "number" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

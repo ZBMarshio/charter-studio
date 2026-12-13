@@ -1,0 +1,21 @@
+# Dependencies & build outputs
+node_modules/
+web/dist/
+desktop/dist/
+
+# Local quarantine & temporary QA outputs
+_unused_trash/
+**/_qa_composite.png
+**/_qa_report.json
+*.log
+
+# Optional: raw green-screen source JPEGs (comment out if you want to version raw AI layers)
+assets/raw_layers/
+assets/skins/*/raw_layers/
+
+# Python & OS caches
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+Thumbs.db

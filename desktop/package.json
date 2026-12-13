@@ -1,0 +1,14 @@
+{
+  "name": "charter-live2d-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Frameless transparent desktop widget shell for Charter-Live2D",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0"
+  }
+}

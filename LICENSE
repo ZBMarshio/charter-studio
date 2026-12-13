@@ -1,0 +1,50 @@
+MIT License (Source Code) & All Rights Reserved (Character Artwork)
+
+========================================================================
+1. SOURCE CODE — MIT License
+========================================================================
+Applies to all source code, scripts, schemas, and documentation in this
+repository outside of `assets/` (including `web/`, `desktop/`, `tools/`,
+`shared/`, `docs/`, and `start_avatar.bat`), excluding third-party
+redistributed binaries listed in `THIRD_PARTY_NOTICES.md`.
+
+Copyright (c) 2026 Charter Studio Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+========================================================================
+2. CHARACTER ARTWORK & VISUAL ASSETS (`assets/`) — All Rights Reserved
+========================================================================
+All original character designs, illustrations, layered PNG sprites,
+chibi artwork, turnaround sheets, and icon assets located under `assets/`
+(except JSON manifest/rig configuration files) are NOT covered by the MIT
+License above.
+
+You may keep and render these assets locally to run, test, or preview this
+project as-is. Without explicit prior written permission from the author,
+you may NOT:
+- Use the character or artwork for commercial purposes, merchandise, or
+  monetized streaming/impersonation;
+- Redistribute, re-upload, or train/fine-tune models on the character
+  assets separately from this repository;
+- Claim authorship of the character design or create derivative works
+  representing the character.
+
+To use this engine with your own character, replace the files under
+`assets/` with your own artwork following `assets/avatar_manifest.json`.
