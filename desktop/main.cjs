@@ -85,6 +85,7 @@ let dragStartWinPos = [0, 0];
 let globalCursorTimer = null;
 let globalCursorEnabled = false;
 let lastCursorSampleKey = '';
+let cursorInZone = false;
 
 function emitGlobalCursor(force = false) {
   if (!globalCursorEnabled || dragging || !mainWin || mainWin.isDestroyed() || !mainWin.isVisible()) {
@@ -92,9 +93,6 @@ function emitGlobalCursor(force = false) {
   }
   const cur = screen.getCursorScreenPoint();
   const bounds = mainWin.getBounds();
-  const sampleKey = `${cur.x},${cur.y}|${bounds.x},${bounds.y},${bounds.width},${bounds.height}|${panelOpen ? 1 : 0}`;
-  if (!force && sampleKey === lastCursorSampleKey) return;
-  lastCursorSampleKey = sampleKey;
 
   const stageW = panelOpen ? Math.max(120, bounds.width - PANEL_EXTRA_WIDTH) : bounds.width;
   const stageH = bounds.height;
@@ -104,27 +102,36 @@ function emitGlobalCursor(force = false) {
   const display = screen.getDisplayMatching(bounds);
   const wa = display.workArea;
 
-  // Asymmetric per-direction span: corner-docked widgets smoothly track the entire screen
-  // while staying responsive when the cursor moves toward the closer screen edge.
-  const spanLeft = Math.max(stageW * 0.65, Math.min(originX - wa.x, wa.width * 0.72));
-  const spanRight = Math.max(stageW * 0.65, Math.min(wa.x + wa.width - originX, wa.width * 0.72));
-  const spanUp = Math.max(stageH * 0.65, Math.min(originY - wa.y, wa.height * 0.72));
-  const spanDown = Math.max(stageH * 0.65, Math.min(wa.y + wa.height - originY, wa.height * 0.72));
+  // Localized sensing halo around the character (< 1/4 of screen area for face/half presets)
+  // with 8% hysteresis on exit so hovering near the zone edge never flickers.
+  const maxRx = Math.max(stageW * 0.62, wa.width * 0.25);
+  const maxRy = Math.max(stageH * 0.62, wa.height * 0.25);
+  const zoneRx = Math.min(maxRx, Math.max(stageW * 0.8 + 88, wa.width * 0.22));
+  const zoneRy = Math.min(maxRy, Math.max(stageH * 0.72 + 76, wa.height * 0.22));
 
-  const dx = cur.x - originX;
-  const dy = cur.y - originY;
-  const rawX = dx < 0 ? dx / spanLeft : dx / spanRight;
-  const rawY = dy < 0 ? dy / spanUp : dy / spanDown;
+  const ux = (cur.x - originX) / Math.max(1, zoneRx);
+  const uy = (cur.y - originY) / Math.max(1, zoneRy);
+  const dist = Math.hypot(ux, uy);
+  const inZone = dist <= (cursorInZone ? 1.08 : 1.0);
 
-  const shapeAxis = (v) => {
-    const abs = Math.abs(v);
-    if (abs < 1e-4) return 0;
-    return Math.sign(v) * Math.min(1.15, Math.pow(Math.min(abs, 1.35), 0.72) * 1.05);
-  };
+  if (!inZone) {
+    if (!force && !cursorInZone) return;
+    cursorInZone = false;
+    lastCursorSampleKey = 'outside';
+    mainWin.webContents.send('widget:global-cursor', { nx: 0, ny: 0, active: false });
+    return;
+  }
 
+  const sampleKey = `${cur.x},${cur.y}|${bounds.x},${bounds.y},${bounds.width},${bounds.height}|${panelOpen ? 1 : 0}`;
+  if (!force && cursorInZone && sampleKey === lastCursorSampleKey) return;
+  cursorInZone = true;
+  lastCursorSampleKey = sampleKey;
+
+  const clamp1 = (v) => Math.max(-1, Math.min(1, v));
   mainWin.webContents.send('widget:global-cursor', {
-    nx: shapeAxis(rawX),
-    ny: shapeAxis(rawY),
+    nx: clamp1(ux * 1.04),
+    ny: clamp1(uy * 1.04),
+    active: true,
   });
 }
 
@@ -136,6 +143,7 @@ function setGlobalCursorTracking(enabled) {
   }
   globalCursorEnabled = next;
   lastCursorSampleKey = '';
+  cursorInZone = false;
   if (globalCursorTimer) {
     clearInterval(globalCursorTimer);
     globalCursorTimer = null;

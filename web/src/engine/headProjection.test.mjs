@@ -83,7 +83,7 @@ function loadSkin(path, cheekLeftX, cheekRightX, cheekY) {
   return { project, b, radius, center: pivot.x, cheekLeftX, cheekRightX, cheekY };
 }
 
-const skins = [loadSkin('', 861, 1201, 475), loadSkin('skins/chibi/', 451, 1608, 1420)];
+const skins = [loadSkin('models/winter_coat/', 861, 1201, 475), loadSkin('models/chibi/', 451, 1608, 1420)];
 
 test('centerline stays smooth and both rigs retain the outer-lash safety margin', () => {
   for (const { project, center, cheekLeftX, cheekRightX, cheekY } of skins) {

@@ -702,8 +702,8 @@ async function bootstrap(): Promise<void> {
         desktop.setGlobalCursorTracking(enabled);
       }
     };
-    desktop.onGlobalCursor((nx, ny) => {
-      stage.setPointerTarget(nx, ny);
+    desktop.onGlobalCursor((nx, ny, active) => {
+      stage.setPointerTarget(nx, ny, active);
     });
     stage.subscribe((_params, options) => {
       syncGlobalCursorTracking(options.trackingMode);

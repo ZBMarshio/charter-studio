@@ -1,5 +1,5 @@
 {
-    "source":  "assets/base-2K.png",
+    "source":  "assets/models/winter_coat/base.png",
     "height":  1024,
     "x":  506,
     "head_x_range":  [
@@ -10,5 +10,5 @@
     "y":  80,
     "width":  1024,
     "source_width":  2048,
-    "crop_file":  "assets/head_crop.png"
+    "crop_file":  "assets/models/winter_coat/head_crop.png"
 }

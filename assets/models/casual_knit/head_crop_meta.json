@@ -1,0 +1,10 @@
+﻿{
+    "source":  "assets/models/casual_knit/base.png",
+    "crop_file":  "assets/models/casual_knit/head_crop.png",
+    "x":  508,
+    "y":  80,
+    "width":  1024,
+    "height":  1024,
+    "source_width":  2048,
+    "source_height":  3072
+}

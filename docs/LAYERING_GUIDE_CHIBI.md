@@ -1,16 +1,16 @@
 # Q 版大头娃娃 · Gemini 绿幕分层拆图清单
 
 > **出图规则（与 2K 常服流水线 100% 通用）**
-> - **保存目录**：全部放进 `assets/skins/chibi/raw_layers/`，按每条对应的文件名保存（`.png` / `.jpg` / `.jpeg` 均可）。
+> - **保存目录**：全部放进 `assets/models/chibi/raw_layers/`，按每条对应的文件名保存（`.png` / `.jpg` / `.jpeg` 均可）。
 > - **绿幕底色**：全部使用纯平亮绿 `#00FF00`（无渐变、无投影、无文字、无边框）。
 > - **构图锁定**：严格保持与参考图**完全一致的位置、比例和画风**，不要缩放或偏移人物！
 > - **分组参考图**：
->   - **全身 3 张**（`01` ~ `03`）：上传 `assets/skins/chibi/base.png`（2:3 竖图）
->   - **头面部 11 张核心 + 3 张可选升级表情**（`04` ~ `13`）：上传 `assets/skins/chibi/head_crop.png`（1:1 正方图）
+>   - **全身 3 张**（`01` ~ `03`）：上传 `assets/models/chibi/base.png`（2:3 竖图）
+>   - **头面部 11 张核心 + 3 张可选升级表情**（`04` ~ `13`）：上传 `assets/models/chibi/head_crop.png`（1:1 正方图）
 
 ---
 
-## 第一组：全身图层（共 3 张 · 均上传 `assets/skins/chibi/base.png`）
+## 第一组：全身图层（共 3 张 · 均上传 `assets/models/chibi/base.png`）
 
 ### 1. `01_tail`（蓬松白尖铃铛猫尾）
 ```text
@@ -29,7 +29,7 @@ Edit the reference chibi illustration: isolate ONLY the chibi body from the crea
 
 ---
 
-## 第二组：头面部核心图层（共 11 张 · 均上传 `assets/skins/chibi/head_crop.png`）
+## 第二组：头面部核心图层（共 11 张 · 均上传 `assets/models/chibi/head_crop.png`）
 
 ### 4. `04_head_base`（光头空白圆脸底）
 ```text
@@ -88,7 +88,7 @@ Edit the reference square chibi head image: isolate ONLY the oversized deep-navy
 
 ---
 
-## 第三组：可选升级表情（共 3 张，做了会更鲜活 · 均上传 `assets/skins/chibi/head_crop.png`）
+## 第三组：可选升级表情（共 3 张，做了会更鲜活 · 均上传 `assets/models/chibi/head_crop.png`）
 
 ### 15. `07c_eyelids_happy`（弯月笑眼）
 ```text

@@ -13,7 +13,7 @@ import numpy as np
 from PIL import Image, ImageChops
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "assets"
+ASSETS = ROOT / "assets" / "models" / "winter_coat"
 CANVAS = (2048, 3072)
 MAX_SHIFT = 48
 MIN_CONFIDENCE = 0.60
@@ -34,16 +34,18 @@ class Layer:
 
     @property
     def space(self):
-        return "full_body" if self.source in {"01_tail", "02_hair_back", "03_body"} else "head_crop"
+        return "full_body" if self.source in {"01_tail", "02_hair_back", "03_body", "03c_cardigan_front"} else "head_crop"
 
     @property
     def side(self):
+        if self.source.endswith(("_L", "_R")):
+            return None
         return self.id[-1] if self.id.endswith(("_L", "_R")) else None
 
     @property
     def aliases(self):
         if not self.side:
-            return (self.source,)
+            return (self.source, self.stem) if self.source != self.stem else (self.source,)
         # Raw number + singular id, plural + side, or the final numbered filename.
         number = self.source.split("_", 1)[0]
         return (f"{number}_{self.id}", f"{self.source}_{self.side}", self.stem, self.source)
@@ -72,13 +74,22 @@ LAYERS = (
     Layer("12_hair_front", "17_hair_front", 110, "head", "前发"),
     Layer("13_hair_bow", "18_hair_bow", 120, "head", "发饰"),
 )
-# Optional expression upgrade layers (processed automatically when present, never flagged as missing).
+# Optional expression and v2 split-layer upgrades (processed automatically when present, never flagged as missing).
 OPTIONAL_LAYERS = (
+    Layer("03c_cardigan_front", "03c_cardigan_front", 35, "body", "开衫前襟"),
     Layer("07c_eyelids_happy", "09c_eyelid_happy_L", 74, "eye_L", "左笑眼"),
     Layer("07c_eyelids_happy", "10c_eyelid_happy_R", 75, "eye_R", "右笑眼"),
     Layer("09b_mouth_smile", "13b_mouth_smile", 92, "mouth", "微笑闭口"),
-    Layer("10b_mouth_small_o", "14b_mouth_small_o", 93, "mouth", "微张小口"),
+    Layer("09c_mouth_tiny_u", "13c_mouth_tiny_u", 93, "mouth", "微张小圆口"),
+    Layer("09d_mouth_pout", "13d_mouth_pout", 94, "mouth", "轻嘟闭口"),
+    Layer("10b_mouth_small_o", "14b_mouth_small_o", 95, "mouth", "圆润小O口"),
+    Layer("10c_mouth_half_e", "14c_mouth_half_e", 96, "mouth", "扁宽说话口"),
+    Layer("10d_mouth_mid_a", "14d_mouth_mid_a", 97, "mouth", "自然中张口"),
+    Layer("12a_hair_front_L", "17a_hair_front_L", 110, "head", "左前发与白挑染"),
+    Layer("12b_hair_front_C", "17b_hair_front_C", 111, "head", "中间刘海"),
+    Layer("12c_hair_front_R", "17c_hair_front_R", 112, "head", "右前发"),
 )
+SPLIT_FRONT_HAIR_IDS = ("hair_front_L", "hair_front_C", "hair_front_R")
 ALL_LAYERS = LAYERS + OPTIONAL_LAYERS
 INHERIT = {
     "eyelid_closed_L": "eyelid_L",
@@ -87,16 +98,26 @@ INHERIT = {
     "eyelid_happy_R": "eyelid_R",
     "mouth_open_fang": "mouth_closed",
     "mouth_smile": "mouth_closed",
+    "mouth_tiny_u": "mouth_closed",
+    "mouth_pout": "mouth_closed",
     "mouth_small_o": "mouth_closed",
+    "mouth_half_e": "mouth_closed",
+    "mouth_mid_a": "mouth_closed",
 }
 PIVOT_FRACTIONS = {
     "tail": (0.85, 0.15), "hair_back": (0.5, 0.12), "body": (0.5, 1.0),
+    "cardigan_front": (0.5, 0.12),
     "head_base": (0.5, 0.92), "ear_L": (0.85, 0.85), "ear_R": (0.15, 0.85),
-    "hair_front": (0.5, 0.1), "hair_bow": (0.5, 0.35),
+    "hair_front": (0.5, 0.1), "hair_front_L": (0.72, 0.08),
+    "hair_front_C": (0.5, 0.08), "hair_front_R": (0.28, 0.08),
+    "hair_bow": (0.5, 0.35),
 }
 PARALLAX = {
-    "body": (0, 0), "tail": (0, 0), "hair_back": (-18, -8), "head_base": (8, 5),
-    "hair_front": (14, 8), "hair_bow": (16, 9), "ear_L": (10, 6), "ear_R": (10, 6),
+    "body": (0, 0), "tail": (0, 0), "cardigan_front": (2, 1),
+    "hair_back": (-18, -8), "head_base": (8, 5),
+    "hair_front": (14, 8), "hair_front_L": (15, 8),
+    "hair_front_C": (14, 8), "hair_front_R": (15, 8),
+    "hair_bow": (16, 9), "ear_L": (10, 6), "ear_R": (10, 6),
 }
 
 
@@ -106,8 +127,12 @@ def physics(stiffness, damping, mass, angle, gravity):
 
 PHYSICS = {
     "tail": physics(28, 4.5, 1.2, 18, 0.3),
+    "cardigan_front": physics(38, 6.5, 1.1, 4, 0.2),
     "hair_back": physics(32, 5.5, 1.4, 8, 0.4),
     "hair_front": physics(45, 6.5, 0.8, 6, 0.25),
+    "hair_front_L": physics(40, 5.8, 0.9, 8, 0.3),
+    "hair_front_C": physics(54, 7.2, 0.65, 5, 0.2),
+    "hair_front_R": physics(42, 6.0, 0.85, 7, 0.28),
     "hair_bow": physics(52, 6.0, 0.7, 12, 0.2),
     "ear_L": physics(68, 7.0, 0.5, 10, 0.1),
     "ear_R": physics(68, 7.0, 0.5, 10, 0.1),
@@ -233,11 +258,16 @@ def chroma_key(rgba, spill_strength=1.0, cyan_despill=False):
 
 
 def components(rgba, min_area, split):
-    """Filter small islands. Each connected component belongs wholly to one side."""
+    """Filter small islands and faint chroma-key corner haze. Each component belongs wholly to one side."""
     alpha = rgba[:, :, 3]
-    _, labels, stats, centers = cv2.connectedComponentsWithStats((alpha > 0).astype(np.uint8))
+    rgba[alpha < 4] = 0
+    alpha = rgba[:, :, 3]
+    num_labels, labels, stats, centers = cv2.connectedComponentsWithStats((alpha > 0).astype(np.uint8))
     keep = stats[:, cv2.CC_STAT_AREA] >= min_area
     keep[0] = False
+    for lbl in range(1, num_labels):
+        if keep[lbl] and int(alpha[labels == lbl].max()) < 32:
+            keep[lbl] = False
     rgba[~keep[labels]] = 0
     if split:
         return (centers[:, 0] < rgba.shape[1] / 2)[labels]
@@ -299,7 +329,7 @@ def load_references(base_path, meta_path):
     crop_file = Path(raw.get("crop_file", "head_crop.png"))
     candidates = (meta_path.parent / crop_file, meta_path.parent / crop_file.name, ROOT / crop_file)
     crop_path = next((path for path in candidates if path.is_file()), None)
-    if crop_path and (base_path.resolve() == (ASSETS / "base-2K.png").resolve()
+    if crop_path and (base_path.resolve() == (ASSETS / "base.png").resolve()
                       or meta_path.resolve() != (ASSETS / "head_crop_meta.json").resolve()):
         with Image.open(crop_path) as image:
             if image.size != (w, h):
@@ -416,8 +446,8 @@ def extract_closed_mouth_from_head_rgb(head_rgb):
     diff = np.linalg.norm(roi - skin, axis=2)
     # Soft alpha around the mouth stroke and lip shadow, zeroed outside an elliptical window.
     yy, xx = np.mgrid[y0:y1, x0:x1]
-    cx, cy = (x0 + x1) * 0.5 + 8, (y0 + y1) * 0.5 + 6
-    ell = ((xx - cx) / 34.0) ** 2 + ((yy - cy) / 14.0) ** 2
+    cx, cy = w * 0.5127, h * 0.4844
+    ell = ((xx - cx) / 36.0) ** 2 + ((yy - cy) / 14.0) ** 2
     window = np.clip((1.0 - ell) / 0.35, 0.0, 1.0)
     alpha = np.clip((diff - 5.0) / 36.0, 0.0, 1.0) * window
     rgba = np.zeros((h, w, 4), dtype=np.uint8)
@@ -441,16 +471,22 @@ def split_head_and_neck(head_canvas):
     if bw < 120 or bh < 200:
         return None
 
-    # Verify a real narrower neck exists in the bottom 12% of head_base (skips synthetic rectangular test boxes)
-    neck_probe_y = by1 - max(8, int(bh * 0.1))
-    neck_xs = np.where(alpha[neck_probe_y, :] > 128)[0]
-    if len(neck_xs) < 30 or len(neck_xs) > bw * 0.52:
+    # Locate the narrowest neck waist in the lower portion (handles both turtleneck stems and low-neck collarbones)
+    best_w = 10**9
+    neck_waist_y = None
+    nx0 = nx1 = 0
+    for probe_y in range(by0 + int(bh * 0.68), by1 - max(8, int(bh * 0.08)) + 1):
+        xs_row = np.where(alpha[probe_y, :] > 128)[0]
+        if 30 <= len(xs_row) < best_w:
+            best_w = len(xs_row)
+            neck_waist_y = probe_y
+            nx0, nx1 = int(xs_row.min()), int(xs_row.max())
+    if neck_waist_y is None or best_w > bw * 0.52:
         return None
-    nx0, nx1 = int(neck_xs.min()), int(neck_xs.max())
 
-    # Search jawline in the band around 65%..86% of head_base height
-    y_search0 = by0 + int(bh * 0.65)
-    y_search1 = min(CANVAS[1], by0 + int(bh * 0.86))
+    # Search jawline above/around the neck waist
+    y_search0 = by0 + int(bh * 0.58)
+    y_search1 = min(CANVAS[1], max(by0 + int(bh * 0.76), neck_waist_y + 18))
     jaw_y = {}
     scores_peak = []
     for x in range(max(0, nx0 - 4), min(CANVAS[0], nx1 + 5)):
@@ -507,6 +543,15 @@ def split_head_and_neck(head_canvas):
                     fade = min(1.0, (y - top_fill) / 6.0)
                     neck_only[y, x, :3] = fill_rgb
                     neck_only[y, x, 3] = max(neck_only[y, x, 3], int(round(255 * fade)))
+
+    # Preserve wider lower collarbone/trapezius skin outside [nx0-4..nx1+5] below chin_y for low-neck tops
+    collar_y0 = min(CANVAS[1], chin_y + 2)
+    x_left_end = min(xs)
+    x_right_start = max(xs) + 1
+    if x_left_end > bx0:
+        neck_only[collar_y0:by1 + 1, bx0:x_left_end] = hb[collar_y0:by1 + 1, bx0:x_left_end]
+    if x_right_start <= bx1:
+        neck_only[collar_y0:by1 + 1, x_right_start:bx1 + 1] = hb[collar_y0:by1 + 1, x_right_start:bx1 + 1]
 
     # Clean any stray neck residue below chin tip on head_only
     head_only[min(CANVAS[1], chin_y + 4):, :, 3] = 0
@@ -595,11 +640,18 @@ def prepare_source(path, target, layer, split, strength):
         rgba = np.asarray(src.convert("RGBA"))
     if source_size != target:
         rgba = cv2.resize(rgba, target, interpolation=cv2.INTER_LANCZOS4)
-    cyan_despill = layer.source in {"01_tail", "02_hair_back", "08_brows", "11_ears", "12_hair_front"}
+    cyan_despill = layer.source in {
+        "01_tail", "02_hair_back", "08_brows", "11_ears",
+        "12_hair_front", "12a_hair_front_L", "12b_hair_front_C", "12c_hair_front_R",
+    }
     rgba = chroma_key(rgba, strength, cyan_despill=cyan_despill)
     if layer.source == "07_eyelids":
         strip_eyelid_brow_ghosts(rgba)
-    small = layer.source in {"08_brows", "09_mouth_closed", "09b_mouth_smile", "10b_mouth_small_o", "10_mouth_open_fang"}
+    small = layer.source in {
+        "08_brows", "09_mouth_closed", "09b_mouth_smile", "09c_mouth_tiny_u",
+        "09d_mouth_pout", "10b_mouth_small_o", "10c_mouth_half_e",
+        "10d_mouth_mid_a", "10_mouth_open_fang",
+    }
     left = components(rgba, 6 if small else 16, split)
     return rgba, left, source_size
 
@@ -687,7 +739,8 @@ def process(args):
             }
 
     # Automatically split 3D turtleneck back inner wall behind neck (z=22) so neck sits INSIDE collar.
-    if not getattr(args, "no_neck_split", False) and "body" in entries and "head_base" in entries and ("body" in processed or "head_base" in processed):
+    if (not getattr(args, "no_neck_split", False) and not getattr(args, "no_collar_split", False)
+            and "body" in entries and "head_base" in entries and ("body" in processed or "head_base" in processed)):
         with (Image.open(output / entries["body"]["file"]) as body_img,
               Image.open(output / entries["head_base"]["file"]) as head_img):
             split_res = split_turtleneck_collar_back(np.asarray(base), body_img.convert("RGBA"), head_img.convert("RGBA"))
@@ -768,7 +821,13 @@ def process(args):
 
     ordered_entries = sorted(entries.values(), key=lambda item: item["zIndex"])
     rig["layers"] = ordered_entries
-    missing = [layer.id for layer in LAYERS if layer.id not in entries]
+    uses_split_front_hair = any(hid in entries for hid in SPLIT_FRONT_HAIR_IDS)
+    missing = [
+        layer.id for layer in LAYERS
+        if layer.id not in entries and not (uses_split_front_hair and layer.id == "hair_front")
+    ]
+    if uses_split_front_hair:
+        missing.extend(hid for hid in SPLIT_FRONT_HAIR_IDS if hid not in entries)
     report = {
         "processed": processed, "missing": missing, "warnings": warnings,
         "layers": [details[item["id"]] for item in ordered_entries if item["id"] in details],
@@ -786,7 +845,7 @@ def process(args):
 
 def main():
     parser = argparse.ArgumentParser(description="批量绿幕抠图、自动对齐、生成 Rig 配置与质检图")
-    parser.add_argument("--base", type=Path, default=ASSETS / "base-2K.png", help="2048×3072 基准底图")
+    parser.add_argument("--base", type=Path, default=ASSETS / "base.png", help="2048×3072 基准底图")
     parser.add_argument("--head-meta", type=Path, default=ASSETS / "head_crop_meta.json", help="头图裁剪元数据")
     parser.add_argument("--input", type=Path, default=ASSETS / "raw_layers", help="原始绿幕图目录")
     parser.add_argument("--output", type=Path, default=ASSETS / "layers", help="图层与质检输出目录")
@@ -796,6 +855,7 @@ def main():
     parser.add_argument("--overrides", type=Path, help="手动支点 JSON，默认读取输出目录的 pivot_overrides.json")
     parser.add_argument("--extract-closed-mouth", action="store_true", help="直接从无损 head_crop 原图提取闭口，避免绿幕闭口变形")
     parser.add_argument("--no-neck-split", action="store_true", help="跳过高领后缘与独立脖子切分（适用于 Q 版大头娃娃）")
+    parser.add_argument("--no-collar-split", action="store_true", help="仅跳过高领后缘切分，保留独立脖子切分（适用于低圆领常服）")
     args = parser.parse_args()
     if not math.isfinite(args.spill_strength) or args.spill_strength < 0:
         parser.error("--spill-strength 应为非负有限数值")

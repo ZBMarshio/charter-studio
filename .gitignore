@@ -11,8 +11,7 @@ HANDOVER.md
 *.log
 
 # Optional: raw green-screen source JPEGs (comment out if you want to version raw AI layers)
-assets/raw_layers/
-assets/skins/*/raw_layers/
+assets/models/**/raw_layers/
 
 # Python, shortcuts & OS caches
 *.lnk

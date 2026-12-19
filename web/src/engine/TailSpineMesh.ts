@@ -145,7 +145,23 @@ export function buildTail(alpha: Uint8Array, frame: Rect, pivot: Vec2, options: 
 
   // On thick hooks, spread the section fan over the arc to avoid
   // converging inside opaque fur. Segment angles are already unwrapped.
-  const broad = frame.width / frame.height > .9;
+  // Measure the shaft, not the canvas bounds: a diagonal slim tail can
+  // occupy a nearly square frame. Avoid the bell and the recurved tip.
+  const arcLength = segLen.reduce((sum, length) => sum + length, 0);
+  let diameterSum = 0;
+  for (const s of [.25, .32, .39]) {
+    const i = Math.round(s * n);
+    const a = tangent(rest, i), nx = -Math.sin(a), ny = Math.cos(a);
+    for (const sign of [-1, 1]) {
+      for (let r = 0; inside(x[i] + sign * r * nx, y[i] + sign * r * ny); r += 2)
+        diameterSum += 2;
+    }
+  }
+  const broad = diameterSum / 3 > arcLength * .17;
+  // Keep the original asymmetric swing limits for tails already spanning
+  // the legs. Their horizontal reach is independent of their thickness.
+  const wideStance = frame.width / frame.height > .9;
+  const diagonal = wideStance && !broad;
   const windowSize = Math.round(.22 * n);
   function normalAngle(a: Float64Array, i: number) {
     if (!broad) return tangent(a, i);
@@ -312,7 +328,7 @@ export function buildTail(alpha: Uint8Array, frame: Rect, pivot: Vec2, options: 
     shaftCount++;
   }
   const naturalShaft = shaftCount ? shaftSum / shaftCount : Math.PI / 2 + .28;
-  const drapeAngle = broad
+  const drapeAngle = diagonal ? Math.PI / 2 + .47 : broad
     ? Math.min(Math.PI / 2 + .78, Math.max(Math.PI / 2 + .7, naturalShaft + .24))
     : Math.max(Math.PI / 2 + .34, naturalShaft + .06);
 
@@ -322,7 +338,8 @@ export function buildTail(alpha: Uint8Array, frame: Rect, pivot: Vec2, options: 
   for (let i = 0; i < n; i++) {
     const s = i / n;
     heading += restDeltaTheta[i];
-    relaxed[i] = (drapeAngle - heading) * smooth((s - .32) / .36);
+    const sweep = diagonal ? .14 * Math.sin((s - .62) * Math.PI * 2) : 0;
+    relaxed[i] = (drapeAngle + sweep - heading) * smooth((s - .32) / .36);
     hook[i] = smooth((s - .42) / .56);
     if (i) {
       lost += (relaxed[i] - relaxed[i - 1]) * (1 - stiffness[i]);
@@ -346,11 +363,11 @@ export function buildTail(alpha: Uint8Array, frame: Rect, pivot: Vec2, options: 
     const uncurl = 1 - clamp(curlState, 0, 1);
     const bend = (lost * uncurl) / Math.max(.001, weight);
     const swingIn = clamp(input.tailSwing, -1, 1);
-    const baseSwing = broad
+    const baseSwing = wideStance
       ? (swingIn < 0 ? -.78 * swingIn : -.14 * swingIn)
       : -.96 * swingIn;
     const leftSideKeep = 1 - smooth((swingIn - .02) / .38);
-    const shaftOutward = uncurl * (broad ? .08 : .12) * leftSideKeep;
+    const shaftOutward = uncurl * (wideStance ? .08 : .12) * leftSideKeep;
     const cycle = time % 3.8, second = cycle >= 1.85;
     let bias = 0, previous = 0;
     for (let i = 0; i < n; i++) {

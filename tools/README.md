@@ -11,7 +11,7 @@ python tools/test_process_layers.py
 
 ## 处理图层
 
-将绿幕原图放到 `assets/raw_layers/`，可以先只放 `01_tail.png` 和 `04_head_base.png`。保持原画布留白，避免把素材裁剪到前景边界。脚本会将非标准尺寸的输入用 Lanczos4 缩放到对应的完整画布。
+将绿幕原图放到 `assets/models/winter_coat/raw_layers/`，可以先只放 `01_tail.png` 和 `04_head_base.png`。保持原画布留白，避免把素材裁剪到前景边界。脚本会将非标准尺寸的输入用 Lanczos4 缩放到对应的完整画布。
 
 ```powershell
 python tools/process_layers.py
@@ -21,10 +21,10 @@ python tools/process_layers.py --no-align --output "$env:TEMP\charter-no-align"
 
 | 参数 | 默认值 | 用途 |
 | --- | --- | --- |
-| `--base` | `assets/base-2K.png` | 2048×3072 全身参考图 |
-| `--head-meta` | `assets/head_crop_meta.json` | 头图位置和尺寸。配套参考图为 `assets/head_crop.png` |
-| `--input` | `assets/raw_layers` | 原始图层目录 |
-| `--output` | `assets/layers` | 图层、Rig、质检图与报告的输出目录 |
+| `--base` | `assets/models/winter_coat/base.png` | 2048×3072 全身参考图 |
+| `--head-meta` | `assets/models/winter_coat/head_crop_meta.json` | 头图位置和尺寸。配套参考图为 `assets/models/winter_coat/head_crop.png` |
+| `--input` | `assets/models/winter_coat/raw_layers` | 原始图层目录 |
+| `--output` | `assets/models/winter_coat/layers` | 图层、Rig、质检图与报告的输出目录 |
 | `--layer` | 全部 | 指定一个原始文件名，省略扩展名。只重算该文件负责的图层 |
 | `--no-align` | 关闭 | 所有偏移归零，头图仍贴回元数据给定的坐标 |
 | `--spill-strength` | `1.0` | 0 关闭去绿边，0 到 1 调节强度，大于 1 进一步压制残留绿色。软 Alpha 始终生效 |
@@ -67,7 +67,7 @@ python tools/process_layers.py --no-align --output "$env:TEMP\charter-no-align"
 
 ## 手动支点
 
-在 `assets/layers/pivot_overrides.json` 中按图层 ID 保存主画布坐标。只需列出要调整的层。脚本读取并保留这个文件。
+在 `assets/models/winter_coat/layers/pivot_overrides.json` 中按图层 ID 保存主画布坐标。只需列出要调整的层。脚本读取并保留这个文件。
 
 ```json
 {

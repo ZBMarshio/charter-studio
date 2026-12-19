@@ -54,8 +54,8 @@ function fixture(path, x, y, width, height, pivot, bellRange) {
   return { rig, frame, alpha, pivot };
 }
 const skins = [
-  fixture('', 450, 1270, 651, 1039, { x: 999.15, y: 1430.05 }, [.66, .78]),
-  fixture('skins/chibi/', 312, 2278, 513, 447, { x: 743.85, y: 2349.25 }, [.46, .58])
+  fixture('models/winter_coat/', 450, 1270, 651, 1039, { x: 999.15, y: 1430.05 }, [.66, .78]),
+  fixture('models/chibi/', 312, 2278, 513, 447, { x: 743.85, y: 2349.25 }, [.46, .58])
 ];
 
 function coverage({ rig: { positions: p, indices }, alpha, frame }) {
@@ -172,6 +172,41 @@ test('卷尾与舒展下垂平滑弹簧过渡且不翻面', () => {
         let maxMeshY = 0;
         for (let yIdx = 1; yIdx < p.length; yIdx += 2) maxMeshY = Math.max(maxMeshY, p[yIdx]);
         assert.ok(maxMeshY < 2875, `expected tail mesh above floor 2875, got ${maxMeshY}`);
+      }
+    }
+  }
+});
+
+test('针织常服斜长尾：原图覆盖、卷曲切换及四种摆动下尾身不鼓包', () => {
+  const path = 'models/casual_knit/';
+  const config = JSON.parse(readFileSync(new URL('../../../assets/' + path + 'layers/rig_config.json', import.meta.url)));
+  const { bbox, pivot } = config.layers.find(layer => layer.id === 'tail');
+  const frame = { x: bbox.x - 6, y: bbox.y - 6, width: bbox.width + 12, height: bbox.height + 12 };
+  const alpha = decode(path, frame);
+  const rig = buildTail(alpha, frame, pivot);
+  assert.ok(rig);
+  assert.equal(coverage({ rig, frame, alpha }), 0);
+  const p = rig.positions;
+  // Only the component perpendicular to the local spine measures visible thickness.
+  function thickness(i) {
+    const a = center(i), theta = angle(p, i);
+    return Math.abs((p[a + 5] - p[a - 3]) * Math.cos(theta) -
+      (p[a + 4] - p[a - 4]) * Math.sin(theta));
+  }
+  const original = Array.from({ length: 24 }, (_, i) => thickness(i));
+  for (const tailMode of ['manual', 'idle', 'happy', 'impatient']) {
+    rig.reset();
+    const state = { ...input({ pivot }), tailMode, physicsEnabled: true };
+    for (let i = 0; i < 480; i++) {
+      state.elapsedSec = i / 120;
+      state.tailSwing = Math.sin(i / 30);
+      state.tailTipCurl = Math.floor(i / 120) % 2;
+      if (i === 240) rig.triggerFlick();
+      rig.update(state);
+      positive(rig);
+      for (let j = 10; j < 24; j++) {
+        const ratio = thickness(j) / original[j];
+        assert.ok(Math.abs(ratio - 1) < .12, tailMode + ' section ' + j + ' width ratio ' + ratio);
       }
     }
   }

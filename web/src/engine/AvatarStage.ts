@@ -48,7 +48,10 @@ import {
 } from './BezierFFD';
 import { DampedSpring1D, DoublePendulumChain } from './DoublePendulum';
 import { HeadMotion, aimAtPointer } from './HeadMotion';
+import { PointerFollowFilter } from './PointerFollow';
+import { computeMouthBlend, type MouthLayerId } from './MouthBlend';
 import { SoftMesh } from './SoftMesh';
+import { drapeLength, maskKnitLayer } from './KnitFringe';
 import type { TailSpineModule, TailSpineRigHandle } from './tailSpineTypes';
 
 const tailSpineModules = import.meta.glob<TailSpineModule>('./TailSpineMesh.ts', { eager: true });
@@ -60,13 +63,22 @@ interface ScleraContourPoint {
   v: number;
 }
 
+interface SolidMouthBounds {
+  centerX: number;
+  centerY: number;
+  topY: number;
+  bottomY: number;
+}
+
 interface LayerRuntime {
   config: LayerConfig;
   softMesh: SoftMesh;
+  maskedTexture?: Texture;
   tailSpineRig?: TailSpineRigHandle;
   maskGraphics?: Graphics;
   maskContour?: ScleraContourPoint[];
   maskScratch?: number[];
+  mouthBounds?: SolidMouthBounds;
   center: Vec2;
 }
 
@@ -79,6 +91,10 @@ function getMeshGridSize(id: string): [number, number] {
       return [13, 18];
     case 'hair_front':
       return [21, 22];
+    case 'hair_front_L':
+    case 'hair_front_C':
+    case 'hair_front_R':
+      return [11, 18];
     case 'tail':
       return [11, 15];
     case 'head_base':
@@ -111,7 +127,10 @@ function getMeshGridSize(id: string): [number, number] {
       return [9, 5];
     case 'mouth_closed':
     case 'mouth_smile':
+    case 'mouth_tiny_u':
     case 'mouth_small_o':
+    case 'mouth_half_e':
+    case 'mouth_mid_a':
     case 'mouth_open_fang':
       return [9, 7];
     default:
@@ -187,6 +206,57 @@ function traceScleraContour(
 
   botPts.reverse();
   return [...topPts, ...botPts];
+}
+
+/**
+ * Measures true solid-alpha visual bounds (alpha >= 64) of a mouth sprite in full canvas coords.
+ * Prevents faint outer anti-alias / JPEG halo pixels from pulling the mouth center off-axis.
+ */
+function measureSolidMouthBounds(
+  tex: Texture,
+  bbox: { x: number; y: number; width: number; height: number }
+): SolidMouthBounds {
+  const fallback: SolidMouthBounds = {
+    centerX: bbox.x + bbox.width * 0.5,
+    centerY: bbox.y + bbox.height * 0.5,
+    topY: bbox.y,
+    bottomY: bbox.y + bbox.height,
+  };
+  const w = Math.max(2, Math.ceil(bbox.width));
+  const h = Math.max(2, Math.ceil(bbox.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const resource = tex.source.resource as CanvasImageSource | undefined;
+  if (!ctx || !resource) return fallback;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(resource, bbox.x, bbox.y, w, h, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+
+  let minX = w;
+  let maxX = -1;
+  let minY = h;
+  let maxY = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] >= 64) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) return fallback;
+
+  return {
+    centerX: bbox.x + (minX + maxX) * 0.5,
+    centerY: bbox.y + (minY + maxY) * 0.5,
+    topY: bbox.y + minY,
+    bottomY: bbox.y + maxY,
+  };
 }
 
 /** Delicate watercolor cheek blush texture (soft & subtle, never harsh clown circles) */
@@ -295,6 +365,7 @@ export class AvatarStage implements AvatarStageController {
     windPhase: 3.1,
   });
   private bangsSpring = new DampedSpring1D(1.45, 0.42, 0.35);
+  private hairBounceSpring = new DampedSpring1D(2.15, 0.38, 0.45);
   private earLSpring = new DampedSpring1D(2.1, 0.34, 0.45);
   private earRSpring = new DampedSpring1D(2.05, 0.34, 0.45);
   private eyeJellyX = new DampedSpring1D(2.8, 0.38, 0.5);
@@ -304,9 +375,15 @@ export class AvatarStage implements AvatarStageController {
 
   // Motion velocity / acceleration trackers
   private elapsedSec = 0;
+  private tailHappyPhase = 0;
   private prevHeadYaw = 0;
+  private prevHeadPitch = 0;
   private prevHeadRoll = 0;
   private prevBodySway = 0;
+  private smoothVelYaw = 0;
+  private smoothVelPitch = 0;
+  private smoothVelRoll = 0;
+  private smoothVelSway = 0;
   private prevVelYaw = 0;
   private prevEyeX = 0;
   private prevEyeY = 0;
@@ -321,8 +398,8 @@ export class AvatarStage implements AvatarStageController {
   private autoBlinkFactor = 1;
   private blinkBrowDip = 0;
 
-  // Smooth mouse follow
-  private pointerTarget = { x: 0, y: 0 };
+  // Smooth mouse follow with organic engagement transition & return-to-neutral
+  private readonly pointerFollow = new PointerFollowFilter();
   private externalPointerActive = false;
 
   // Camera pan & zoom
@@ -344,6 +421,7 @@ export class AvatarStage implements AvatarStageController {
 
   // Bound DOM listeners
   private onWindowPointerMove: (e: PointerEvent) => void;
+  private onDocumentPointerLeave: () => void;
   private onWindowPointerUp: () => void;
   private onWheel: (e: WheelEvent) => void;
   private onCanvasPointerDown: (e: PointerEvent) => void;
@@ -357,14 +435,19 @@ export class AvatarStage implements AvatarStageController {
         if (rect.width > 0 && rect.height > 0) {
           const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
           const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
-          this.pointerTarget.x = clamp(nx, -1.15, 1.15);
-          this.pointerTarget.y = clamp(ny, -1.15, 1.15);
+          this.pointerFollow.setTarget(nx, ny, true);
         }
       }
 
       if (this.isPanning && !this.draggingPivotId) {
         this.panX = this.panStart.panX + (e.clientX - this.panStart.x);
         this.panY = this.panStart.panY + (e.clientY - this.panStart.y);
+      }
+    };
+
+    this.onDocumentPointerLeave = () => {
+      if (!this.externalPointerActive) {
+        this.pointerFollow.setActive(false);
       }
     };
 
@@ -409,6 +492,7 @@ export class AvatarStage implements AvatarStageController {
     app.stage.on('globalpointermove', this.handleStagePointerMove);
 
     window.addEventListener('pointermove', this.onWindowPointerMove);
+    document.addEventListener('pointerleave', this.onDocumentPointerLeave);
     window.addEventListener('pointerup', this.onWindowPointerUp);
     app.canvas.addEventListener('pointerdown', this.onCanvasPointerDown);
     app.canvas.addEventListener('wheel', this.onWheel, { passive: false });
@@ -418,7 +502,7 @@ export class AvatarStage implements AvatarStageController {
       if (loadedManifest) {
         await this.loadSkinInternal(loadedManifest.defaultSkinId, undefined, false);
       } else {
-        await this.loadRig('/assets/layers/rig_config.json');
+        await this.loadRig('/assets/models/winter_coat/layers/rig_config.json');
       }
     } else {
       await this.loadRig(rigOrManifestUrl);
@@ -624,6 +708,7 @@ export class AvatarStage implements AvatarStageController {
     for (const rt of this.layers.values()) {
       rt.tailSpineRig?.destroy();
       rt.softMesh.destroy();
+      rt.maskedTexture?.destroy(true);
       rt.maskGraphics?.destroy();
     }
     this.blushL?.destroy();
@@ -646,8 +731,14 @@ export class AvatarStage implements AvatarStageController {
     const texById = new Map<string, Texture>();
     for (const { layer, tex } of loaded) {
       texById.set(layer.id, tex);
-      const [vx, vy] = getMeshGridSize(layer.id);
+      const knit = this.activeSkinId === 'casual_knit' && rig.canvas.width === 2048 && rig.canvas.height === 3072;
+      const knitHair = knit && layer.id.startsWith('hair_front_');
+      const [vx, vy] = knitHair ? [23, 31] : getMeshGridSize(layer.id);
       const softMesh = new SoftMesh(tex, layer.bbox, rig.canvas.width, rig.canvas.height, vx, vy, 4);
+      const maskedTexture = knit && (layer.id === 'hair_front_C' || layer.id === 'hair_front_R' ||
+        (layer.id === 'head_base' && layer.bbox.y + layer.bbox.height === 677))
+        ? maskKnitLayer(softMesh, layer.id) : undefined;
+      if (maskedTexture) softMesh.mesh.texture = maskedTexture;
       softMesh.mesh.zIndex = layer.zIndex;
       softMesh.mesh.visible = layer.visible;
 
@@ -670,10 +761,17 @@ export class AvatarStage implements AvatarStageController {
         this.layerContainer.addChild(softMesh.mesh);
       }
 
+      const mouthBounds =
+        layer.parent === 'mouth' || layer.id.startsWith('mouth_')
+          ? measureSolidMouthBounds(tex, layer.bbox)
+          : undefined;
+
       this.layers.set(layer.id, {
         config: layer,
         softMesh,
+        maskedTexture,
         tailSpineRig,
+        mouthBounds,
         center: {
           x: layer.bbox.x + layer.bbox.width * 0.5,
           y: layer.bbox.y + layer.bbox.height * 0.5,
@@ -786,9 +884,8 @@ export class AvatarStage implements AvatarStageController {
     this.externalPointerActive = active;
   }
 
-  public setPointerTarget(nx: number, ny: number): void {
-    this.pointerTarget.x = clamp(nx, -1.15, 1.15);
-    this.pointerTarget.y = clamp(ny, -1.15, 1.15);
+  public setPointerTarget(nx: number, ny: number, active = true): void {
+    this.pointerFollow.setTarget(nx, ny, active);
   }
 
   public isPointOnAvatar(clientX: number, clientY: number): boolean {
@@ -874,7 +971,7 @@ export class AvatarStage implements AvatarStageController {
 
     s.eyeOpenL = lerp(s.eyeOpenL, t.eyeOpenL, fast);
     s.eyeOpenR = lerp(s.eyeOpenR, t.eyeOpenR, fast);
-    const gaze = this.options.trackingMode === 'mouse' ? 1 - Math.exp(-dt * 30) : fast;
+    const gaze = this.options.trackingMode === 'mouse' ? 1 - Math.exp(-dt * 16) : fast;
     s.eyeBallX = lerp(s.eyeBallX, t.eyeBallX, gaze);
     s.eyeBallY = lerp(s.eyeBallY, t.eyeBallY, gaze);
 
@@ -952,9 +1049,10 @@ export class AvatarStage implements AvatarStageController {
       this.blinkBrowDip = 0;
     }
 
-    // 2. Smooth mouse follow (eyes lead head gently)
+    // 2. Smooth localized mouse follow with organic engagement transition & return-to-neutral
     if (this.options.trackingMode === 'mouse') {
-      aimAtPointer(this.params, this.pointerTarget);
+      const aim = this.pointerFollow.step(dt);
+      aimAtPointer(this.params, aim);
     }
 
     // 3. Smooth parameter interpolation + camera framing
@@ -978,15 +1076,27 @@ export class AvatarStage implements AvatarStageController {
         0.04
       : 0;
 
-    // 4. Compute motion velocities & inertial accelerations for physics chains
-    const velYaw = clamp((ax - this.prevHeadYaw) / dt, -10, 10);
-    const velRoll = clamp((p.headRoll - this.prevHeadRoll) / dt, -10, 10);
-    const velSway = clamp((p.bodySway - this.prevBodySway) / dt, -10, 10);
-    const accYaw = clamp((velYaw - this.prevVelYaw) / dt, -35, 35);
+    // 4. Compute smoothed motion velocities & inertial accelerations for physics chains
+    const rawVelYaw = clamp((ax - this.prevHeadYaw) / dt, -10, 10);
+    const rawVelPitch = clamp((ay - this.prevHeadPitch) / dt, -10, 10);
+    const rawVelRoll = clamp((p.headRoll - this.prevHeadRoll) / dt, -10, 10);
+    const rawVelSway = clamp((p.bodySway - this.prevBodySway) / dt, -10, 10);
+    const velEase = 1 - Math.exp(-dt * 28);
+    this.smoothVelYaw = lerp(this.smoothVelYaw, rawVelYaw, velEase);
+    this.smoothVelPitch = lerp(this.smoothVelPitch, rawVelPitch, velEase);
+    this.smoothVelRoll = lerp(this.smoothVelRoll, rawVelRoll, velEase);
+    this.smoothVelSway = lerp(this.smoothVelSway, rawVelSway, velEase);
+
+    const velYaw = this.smoothVelYaw;
+    const velPitch = this.smoothVelPitch;
+    const velRoll = this.smoothVelRoll;
+    const velSway = this.smoothVelSway;
+    const accYaw = clamp((velYaw - this.prevVelYaw) / dt, -30, 30);
     const velEyeX = clamp((p.eyeBallX - this.prevEyeX) / dt, -14, 14);
     const velEyeY = clamp((p.eyeBallY - this.prevEyeY) / dt, -14, 14);
 
     this.prevHeadYaw = ax;
+    this.prevHeadPitch = ay;
     this.prevHeadRoll = p.headRoll;
     this.prevBodySway = p.bodySway;
     this.prevVelYaw = velYaw;
@@ -1012,21 +1122,25 @@ export class AvatarStage implements AvatarStageController {
     const earTargetR = eyeClosedR * winkEarWeight;
     const earBlinkKickL = -eyeCloseRateL * 0.48;
     const earBlinkKickR = eyeCloseRateR * 0.48;
+    const earPitchKickL = -velPitch * 0.14;
+    const earPitchKickR = velPitch * 0.14;
 
     // Geometric tiltHang handles steady-state gravity drape; physics chains handle smooth dynamic lag/overshoot!
     const headDriveAccel = -velYaw * 1.25 - velRoll * 1.45 - velSway * 1.0 - accYaw * 0.06;
+    const verticalAccel = breathWave * 1.15 - velPitch * 2.6;
     const gravityHang = -azRad * 0.16;
 
-    // Mode-aware fallback tail wave (used only if TailSpineMesh is absent)
+    // Mode-aware fallback tail wave (monotonic phase integral avoids smile phase jumps!)
     const happyWag = 1 + Math.max(0, p.mouthSmile) * 0.45;
+    this.tailHappyPhase += dt * happyWag;
     let modeTailWave = 0;
     if (this.options.tailMode === 'idle') {
       modeTailWave =
         (0.65 * Math.sin(this.elapsedSec * 1.15) + 0.35 * Math.sin(this.elapsedSec * 1.95 + 0.9)) * 0.09;
     } else if (this.options.tailMode === 'happy') {
       modeTailWave =
-        (0.65 * Math.sin(this.elapsedSec * 1.55 * happyWag) +
-          0.35 * Math.sin(this.elapsedSec * 2.45 * happyWag + 0.9)) *
+        (0.65 * Math.sin(this.tailHappyPhase * 1.55) +
+          0.35 * Math.sin(this.tailHappyPhase * 2.45 + 0.9)) *
         (0.26 * happyWag);
     } else if (this.options.tailMode === 'impatient') {
       const cyc = this.elapsedSec % 2.1;
@@ -1042,17 +1156,18 @@ export class AvatarStage implements AvatarStageController {
     let tailA = { upper: 0, lower: 0 };
     let bowA = { upper: 0, lower: 0 };
     let bangsVal = 0;
+    let hairBounceVal = 0;
     let earLPhys = 0;
     let earRPhys = 0;
     let jellyX = 0;
     let jellyY = 0;
 
     if (this.options.physicsEnabled) {
-      this.hairBackChain.step(dt, gravityHang * 0.9 - ax * 0.04 + ambientSway, headDriveAccel, breathWave * 1.2);
-      this.hairSideLeftChain.step(dt, gravityHang * 0.8 + ambientSway * 0.8, headDriveAccel * 1.08, breathWave);
-      this.hairSideRightChain.step(dt, gravityHang * 0.8 - ambientSway * 0.7, headDriveAccel * 1.0, breathWave);
+      this.hairBackChain.step(dt, gravityHang * 0.9 - ax * 0.04 + ambientSway, headDriveAccel, verticalAccel);
+      this.hairSideLeftChain.step(dt, gravityHang * 0.8 + ambientSway * 0.8, headDriveAccel * 1.08, verticalAccel * 0.9);
+      this.hairSideRightChain.step(dt, gravityHang * 0.8 - ambientSway * 0.7, headDriveAccel * 1.0, verticalAccel * 0.9);
       this.tailChain.step(dt, tailTarget, tailDrive, breathWave * 1.15);
-      this.bowRibbonChain.step(dt, gravityHang * 0.95, headDriveAccel * 1.15, breathWave * 1.1);
+      this.bowRibbonChain.step(dt, gravityHang * 0.95, headDriveAccel * 1.15, verticalAccel);
 
       backA = this.hairBackChain.getClampedAngles();
       sideLA = this.hairSideLeftChain.getClampedAngles();
@@ -1061,8 +1176,9 @@ export class AvatarStage implements AvatarStageController {
       bowA = this.bowRibbonChain.getClampedAngles();
 
       bangsVal = this.bangsSpring.step(gravityHang * 0.45, dt, headDriveAccel * 0.04);
-      earLPhys = this.earLSpring.step(earTargetL, dt, -velRoll * 0.22 - velYaw * 0.14 + earBlinkKickL);
-      earRPhys = this.earRSpring.step(earTargetR, dt, -velRoll * 0.22 - velYaw * 0.14 + earBlinkKickR);
+      hairBounceVal = this.hairBounceSpring.step(0, dt, -velPitch * 0.24 - breathWave * 0.015);
+      earLPhys = this.earLSpring.step(earTargetL, dt, -velRoll * 0.22 - velYaw * 0.14 + earBlinkKickL + earPitchKickL);
+      earRPhys = this.earRSpring.step(earTargetR, dt, -velRoll * 0.22 - velYaw * 0.14 + earBlinkKickR + earPitchKickR);
       jellyX = this.eyeJellyX.step(0, dt, velEyeX * 0.09);
       jellyY = this.eyeJellyY.step(0, dt, velEyeY * 0.09);
     } else {
@@ -1253,10 +1369,10 @@ export class AvatarStage implements AvatarStageController {
           let x = rootX + dx0 * c - dy0 * sn;
           let y = rootY + dx0 * sn + dy0 * c;
 
-          // Same-sign secondary S-curve whip on the fluffy lower half & white tip (adds silky follow-through!)
+          // Same-sign secondary S-curve whip scaled proportionally to tailSpan (prevents Chibi over-stretch!)
           const whipLag = tailA.lower - tailA.upper * 0.35;
-          x += whipLag * 96 * tipCurve * scale;
-          y += -Math.abs(whipLag) * 8 * tipCurve * scale;
+          x += whipLag * (tailSpan * 0.22) * tipCurve;
+          y += -Math.abs(whipLag) * (tailSpan * 0.018) * tipCurve;
 
           transformBodyPoint(x, y, out, idx);
         });
@@ -1295,9 +1411,9 @@ export class AvatarStage implements AvatarStageController {
             }
           }
 
-          // Step 2: Coupled 2-link pendulum silk inertia + arc-length lift
+          // Step 2: Coupled 2-link pendulum silk inertia + arc-length lift + nod vertical elasticity
           x += (backA.upper * 24 * midCurve + backA.lower * 50 * tipCurve) * scale + flare;
-          y -= Math.abs(backA.lower) * 9.5 * scale * tipCurve;
+          y += (-Math.abs(backA.lower) * 9.5 + hairBounceVal * 13) * scale * tipCurve;
 
           // Skull seam glue near top crown
           const gw = 1 - smooth5(v / 0.25);
@@ -1390,11 +1506,11 @@ export class AvatarStage implements AvatarStageController {
           const bangBend = Math.pow(clamp((v - 0.16) / 0.65, 0, 1), 1.65);
 
           const dxLeft = (sideLA.upper * 18 * midWave + sideLA.lower * 40 * tipWave) * scale;
-          const dyLeft = -Math.abs(sideLA.lower) * 7.2 * scale * tipWave;
+          const dyLeft = (-Math.abs(sideLA.lower) * 7.2 + hairBounceVal * 11) * scale * tipWave;
           const dxRight = (sideRA.upper * 16 * midWave + sideRA.lower * 32 * tipWave) * scale;
-          const dyRight = -Math.abs(sideRA.lower) * 6.0 * scale * tipWave;
+          const dyRight = (-Math.abs(sideRA.lower) * 6.0 + hairBounceVal * 11) * scale * tipWave;
           const dxCenter = bangsVal * 13 * scale * bangBend;
-          const dyCenter = -Math.abs(bangsVal) * 2.2 * scale * bangBend;
+          const dyCenter = (-Math.abs(bangsVal) * 2.2 + hairBounceVal * 8) * scale * bangBend;
 
           x += dxLeft * leftZone + dxRight * rightZone + dxCenter * centerZone;
           y += dyLeft * leftZone + dyRight * rightZone + dyCenter * centerZone;
@@ -1415,6 +1531,78 @@ export class AvatarStage implements AvatarStageController {
           const targetDepthX = 0.33 + 0.48 * bangDome + sideFraming * smoothstep01((v - 0.22) / 0.32);
           const depthX = clamp(lerp(0.4, targetDepthX, dtDepth), 0.24, 0.84);
           const depthY = lerp(0.36, 0.42 + 0.34 * bangDome, dtDepth);
+
+          projectHeadPoint(x, y, depthX, depthY, 0.06, headCtx, out, idx);
+        });
+      }
+
+      // === OPTIONAL 3-PIECE SPLIT FRONT HAIR (left lock / center bangs / right lock for v2+ skins) ===
+      else if (id === 'hair_front_L' || id === 'hair_front_C' || id === 'hair_front_R') {
+        const isCenter = id === 'hair_front_C';
+        const isLeft = id === 'hair_front_L';
+        const pivX = rt.config.pivot.x;
+        const pivY = rt.config.pivot.y;
+        sampleHeadWarpAt(pivX, pivY, this.tmpVec);
+        const glueX = this.tmpVec[0];
+        const glueY = this.tmpVec[1];
+        const useGravityDrape = this.options.physicsEnabled;
+        const chain = isLeft ? sideLA : sideRA;
+        // The knit center sheet also carries the inner right lock. Blend
+        // its lower vertices onto the same pendulum as the outer strands.
+        const sharedLock = isCenter && !!rt.maskedTexture;
+        const knit = !!this.layers.get('hair_front_C')?.maskedTexture;
+        const drapeAngle = totalHeadRot * (isLeft ? .78 : .58);
+        const drapeX = Math.sin(drapeAngle);
+        const drapeY = Math.cos(drapeAngle) - 1;
+
+        rt.softMesh.updateVertices((rx, ry, _u, v, out, idx) => {
+          let x = rx;
+          let y = ry;
+          // Below the bang tips only the right lock remains. Blend by
+          // height so rapid lateral swings cannot invert adjacent columns.
+          const sideWeight = !isCenter ? 1 : sharedLock
+            ? smoothstep01((ry - 450) / 185)
+            : 0;
+          if (useGravityDrape && knit) {
+            const free = drapeLength(ry);
+            x += drapeX * free;
+            y += drapeY * free;
+          } else if (useGravityDrape) {
+            const hangW = smoothstep01((v - lerp(0.26, 0.2, sideWeight)) / 0.46);
+            const hangRot = -totalHeadRot * lerp(0.26, 0.76, sideWeight) * hangW;
+            if (Math.abs(hangRot) > 0.0005) {
+              const hx = x - pivX;
+              const hy = y - pivY;
+              const hc = Math.cos(hangRot);
+              const hs = Math.sin(hangRot);
+              x = pivX + hx * hc - hy * hs;
+              y = pivY + hx * hs + hy * hc;
+            }
+          }
+
+          if (sideWeight < 1) {
+            const bangBend = Math.pow(clamp((v - 0.16) / 0.65, 0, 1), 1.65) * (1 - sideWeight);
+            x += bangsVal * 13.5 * scale * bangBend;
+            y += (-Math.abs(bangsVal) * 2.4 + hairBounceVal * 8.5) * scale * bangBend;
+          }
+          if (sideWeight > 0) {
+            const release = knit ? smoothstep01((ry - 430) / (isLeft ? 350 : 255)) : 1;
+            const longPin = Math.pow(clamp((v - 0.16) / 0.84, 0, 1), 1.4) * sideWeight * release;
+            const midWave = Math.sin(v * Math.PI * 0.88) * longPin;
+            const tipWave = Math.pow(v, 1.75) * longPin;
+            x += (chain.upper * 18 * midWave + chain.lower * (isLeft ? 40 : 34) * tipWave) * scale;
+            y += (-Math.abs(chain.lower) * 7.0 + hairBounceVal * 11.5) * scale * tipWave;
+          }
+
+          const gw = 1 - smooth5(v / 0.24);
+          x += glueX * gw * 0.35;
+          y += glueY * gw * 0.25;
+
+          const dtDepth = smoothstep01((v - 0.12) / 0.35);
+          const sideSign = (isLeft ? -1 : 1) * ax;
+          const targetDepthX = lerp(0.8, 0.52 + sideSign * (sideSign >= 0 ? 0.07 : 0.1), sideWeight);
+          const depthX = clamp(lerp(0.42, targetDepthX, dtDepth), 0.28, 0.84);
+          const depthY = lerp(0.36, lerp(0.76, 0.6, sideWeight), dtDepth);
 
           projectHeadPoint(x, y, depthX, depthY, 0.06, headCtx, out, idx);
         });
@@ -1485,7 +1673,7 @@ export class AvatarStage implements AvatarStageController {
             }
           }
           x += (bowA.upper * 15 * mid + bowA.lower * 30 * rib) * scale + gx;
-          y += -Math.abs(bowA.lower) * 5.5 * scale * rib + gy;
+          y += (-Math.abs(bowA.lower) * 5.5 + hairBounceVal * 8) * scale * rib + gy;
 
           projectHeadPoint(x, y, 0.56, 0.5, 0.08, headCtx, out, idx);
         });
@@ -1660,85 +1848,66 @@ export class AvatarStage implements AvatarStageController {
         });
       }
 
-      // === CRISP MUTUALLY-EXCLUSIVE MOUTH STATES (ZERO PANCAKE SQUASH!) ===
+      // === UNIFIED-ANCHOR 2D SPEAKING MOUTH BLENDING (4-STATE LEGACY & 7-STATE EXPANDED) ===
       else if (
         id === 'mouth_closed' ||
         id === 'mouth_smile' ||
+        id === 'mouth_tiny_u' ||
         id === 'mouth_small_o' ||
+        id === 'mouth_half_e' ||
+        id === 'mouth_mid_a' ||
         id === 'mouth_open_fang'
       ) {
-        const hasSmile = this.layers.has('mouth_smile');
-        const hasSmallO = this.layers.has('mouth_small_o');
-        const closedEnv = 1 - smoothstep01((p.mouthOpen - 0.04) / 0.08);
-        const openEnv = smoothstep01((p.mouthOpen - 0.05) / 0.09);
+        const mouthBlend = computeMouthBlend(
+          p.mouthOpen,
+          p.mouthSmile,
+          p.mouthFang,
+          {
+            hasSmile: this.layers.has('mouth_smile'),
+            hasTinyU: this.layers.has('mouth_tiny_u'),
+            hasSmallO: this.layers.has('mouth_small_o'),
+            hasHalfE: this.layers.has('mouth_half_e'),
+            hasMidA: this.layers.has('mouth_mid_a'),
+            hasOpenFang: this.layers.has('mouth_open_fang'),
+          },
+          tuning
+        );
+        const state = mouthBlend[id as MouthLayerId];
+        const alpha = state.alpha;
+        rt.softMesh.mesh.visible = alpha > 0.01;
+        rt.softMesh.mesh.alpha = alpha;
 
-        if (id === 'mouth_closed') {
-          const smileSwap = hasSmile ? smoothstep01((p.mouthSmile - 0.2) / 0.35) : 0;
-          const alpha = closedEnv * (1 - smileSwap);
-          rt.softMesh.mesh.visible = alpha > 0.01;
-          rt.softMesh.mesh.alpha = alpha;
+        if (alpha > 0.01) {
+          const closedMouth = this.layers.get('mouth_closed');
+          const closedMb = closedMouth?.mouthBounds;
+          const rtMb = rt.mouthBounds;
+          const anchorX = closedMb?.centerX ?? closedMouth?.center.x ?? rt.center.x;
+          const anchorY = (closedMb?.centerY ?? closedMouth?.center.y ?? rt.center.y) + state.anchorOffsetY;
+          const srcCenterX = rtMb?.centerX ?? rt.center.x;
+          const srcTopY = rtMb?.topY ?? bbox.y;
+          const srcHeight = rtMb ? Math.max(1, rtMb.bottomY - rtMb.topY) : bbox.height;
+          const srcAnchorY = srcTopY + srcHeight * state.srcAnchorFracY;
 
-          if (alpha > 0.01) {
-            const cx = rt.center.x;
-            const cy = rt.center.y;
-            const widthScale = 1 + p.mouthSmile * 0.14;
+          if (id === 'mouth_closed') {
             rt.softMesh.updateVertices((rx, ry, u, _v, out, idx) => {
-              const x = cx + (rx - cx) * widthScale;
+              const x = anchorX + (rx - srcCenterX) * state.sx;
               // Gentle cubic Bezier corner bend so neutral lip curves softly into smile or pout
-              const cornerLift = p.mouthSmile * 5.2 * scale * evalBezier1D(u, 1.0, -0.22, -0.22, 1.0);
+              const cornerLift =
+                p.mouthSmile * 5.2 * scale * evalBezier1D(u, 1.0, -0.22, -0.22, 1.0);
               const y = ry - cornerLift;
               projectHeadPoint(x, y, 0.76, 0.7, 0.06, headCtx, out, idx);
             });
-            void cy;
-          }
-        } else if (id === 'mouth_smile') {
-          const smileSwap = smoothstep01((p.mouthSmile - 0.2) / 0.35);
-          const alpha = closedEnv * smileSwap;
-          rt.softMesh.mesh.visible = alpha > 0.01;
-          rt.softMesh.mesh.alpha = alpha;
-
-          if (alpha > 0.01) {
-            rt.softMesh.updateVertices((rx, ry, _u, _v, out, idx) => {
-              projectHeadPoint(rx, ry, 0.76, 0.7, 0.06, headCtx, out, idx);
-            });
-          }
-        } else if (id === 'mouth_small_o') {
-          const midBand = openEnv * (1 - smoothstep01((p.mouthOpen - 0.45) / 0.2));
-          rt.softMesh.mesh.visible = midBand > 0.01;
-          rt.softMesh.mesh.alpha = midBand;
-
-          if (midBand > 0.01) {
-            const cx = rt.center.x;
-            const anchorY = bbox.y + bbox.height * 0.24;
-            const sScale = 0.86 + clamp(p.mouthOpen, 0, 0.55) * 0.28;
-            rt.softMesh.updateVertices((rx, ry, _u, _v, out, idx) => {
-              const x = cx + (rx - cx) * sScale;
-              const y = anchorY + (ry - anchorY) * sScale;
-              projectHeadPoint(x, y, 0.76, 0.7, 0.06, headCtx, out, idx);
-            });
-          }
-        } else if (id === 'mouth_open_fang') {
-          const bigBand = hasSmallO ? smoothstep01((p.mouthOpen - 0.42) / 0.2) : openEnv;
-          rt.softMesh.mesh.visible = bigBand > 0.01;
-          rt.softMesh.mesh.alpha = bigBand;
-
-          if (bigBand > 0.01) {
-            // Per-skin scale & vertical seat (0.42x for 2K teen, 1.0x for Chibi!)
-            const closedMouth = this.layers.get('mouth_closed');
-            const anchorX = closedMouth?.center.x ?? rt.center.x;
-            const anchorY = (closedMouth?.center.y ?? rt.center.y) + (tuning.mouthOpenFangOffsetY ?? -16);
-            const srcCenterX = rt.center.x;
-            const srcTopY = bbox.y + bbox.height * 0.2;
-
-            const baseScale = tuning.mouthOpenFangScale ?? 0.42;
-            const openAmt = clamp(p.mouthOpen, 0.25, 1);
-            const sx = baseScale * (0.86 + openAmt * 0.14 + p.mouthSmile * 0.03);
-            const sy = baseScale * (0.66 + Math.pow(openAmt, 0.85) * 0.34) * (0.94 + p.mouthFang * 0.06);
-
+          } else {
+            const smileCornerLift =
+              id === 'mouth_open_fang' || id === 'mouth_mid_a' || id === 'mouth_half_e'
+                ? p.mouthSmile * 1.8 * scale
+                : 0;
             rt.softMesh.updateVertices((rx, ry, u, v, out, idx) => {
-              const x = anchorX + (rx - srcCenterX) * sx;
-              let y = anchorY + (ry - srcTopY) * sy;
-              y -= p.mouthSmile * 1.8 * scale * evalBezier1D(u, 1.0, -0.1, -0.1, 1.0) * (1 - v * 0.65);
+              const x = anchorX + (rx - srcCenterX) * state.sx;
+              let y = anchorY + (ry - srcAnchorY) * state.sy;
+              if (smileCornerLift !== 0) {
+                y -= smileCornerLift * evalBezier1D(u, 1.0, -0.1, -0.1, 1.0) * (1 - v * 0.65);
+              }
               projectHeadPoint(x, y, 0.76, 0.7, 0.06, headCtx, out, idx);
             });
           }
@@ -1754,8 +1923,16 @@ export class AvatarStage implements AvatarStageController {
             out[idx + 1] = ry;
           });
         } else if (parent === 'body') {
-          rt.softMesh.updateVertices((rx, ry, _u, _v, out, idx) => {
-            transformBodyPoint(rx, ry, out, idx);
+          const hasSway = Boolean(rt.config.physics);
+          rt.softMesh.updateVertices((rx, ry, _u, v, out, idx) => {
+            let x = rx;
+            let y = ry;
+            if (hasSway && this.options.physicsEnabled) {
+              const swing = Math.pow(clamp(v, 0, 1), 1.45);
+              x += (backA.upper * 8 + backA.lower * 14) * swing * scale;
+              y += (-Math.abs(backA.lower) * 2.5 + hairBounceVal * 4.5) * swing * scale;
+            }
+            transformBodyPoint(x, y, out, idx);
           });
         } else if (parent === 'ear_L' || parent === 'ear_R') {
           const isL = parent === 'ear_L';
@@ -1797,16 +1974,29 @@ export class AvatarStage implements AvatarStageController {
             projectHeadPoint(rx, ry, .76, .7, .06, headCtx, out, idx);
           });
         } else {
-          // Head accessories & expression overlays (glasses, sweat drop, etc.)
+          // Head accessories & expression overlays (glasses, ribbons, pendants, sweat drop, etc.)
           const depthX = clamp(0.68 + ((rt.config.parallax?.x ?? 0) / 100), 0.2, 0.92);
           const depthY = clamp(0.64 + ((rt.config.parallax?.y ?? 0) / 100), 0.2, 0.88);
           const hasSway = Boolean(rt.config.physics);
+          const pivX = rt.config.pivot.x;
+          const pivY = rt.config.pivot.y;
           rt.softMesh.updateVertices((rx, ry, _u, v, out, idx) => {
             let x = rx;
             let y = ry;
             if (hasSway && this.options.physicsEnabled) {
+              const hangW = smoothstep01((v - 0.25) / 0.45);
+              const hangRot = -totalHeadRot * 0.72 * hangW;
+              if (Math.abs(hangRot) > 0.0005) {
+                const hx = x - pivX;
+                const hy = y - pivY;
+                const hc = Math.cos(hangRot);
+                const hs = Math.sin(hangRot);
+                x = pivX + hx * hc - hy * hs;
+                y = pivY + hx * hs + hy * hc;
+              }
               const swing = Math.pow(clamp(v, 0, 1), 1.5);
               x += bowA.lower * 20 * swing * scale;
+              y += (-Math.abs(bowA.lower) * 3.5 + hairBounceVal * 6) * swing * scale;
             }
             projectHeadPoint(x, y, depthX, depthY, 0.08, headCtx, out, idx);
           });
@@ -1905,9 +2095,19 @@ export class AvatarStage implements AvatarStageController {
     this.tailChain.reset();
     this.bowRibbonChain.reset();
     this.bangsSpring.reset();
+    this.hairBounceSpring.reset();
     this.earLSpring.reset();
     this.earRSpring.reset();
+    this.eyeJellyX.reset();
+    this.eyeJellyY.reset();
     this.headMotion.reset();
+    this.pointerFollow.reset();
+    this.tailHappyPhase = 0;
+    this.smoothVelYaw = 0;
+    this.smoothVelPitch = 0;
+    this.smoothVelRoll = 0;
+    this.smoothVelSway = 0;
+    this.prevVelYaw = 0;
     this.layers.get('tail')?.tailSpineRig?.reset(DEFAULT_AVATAR_PARAMS.tailTipCurl);
     this.notify();
   }
@@ -1922,6 +2122,9 @@ export class AvatarStage implements AvatarStageController {
     Object.assign(this.options, partial);
     if (this.options.backgroundMode !== prevBg) {
       this.applyBackgroundClass();
+    }
+    if (prevMode !== 'mouse' && this.options.trackingMode === 'mouse') {
+      this.pointerFollow.reset();
     }
     if (prevMode !== 'manual' && this.options.trackingMode === 'manual') {
       // Leaving mouse/webcam tracking smoothly returns tracked parameters to neutral
@@ -2088,10 +2291,12 @@ export class AvatarStage implements AvatarStageController {
   public destroy(): void {
     cancelAnimationFrame(this.presetAnimFrame);
     window.removeEventListener('pointermove', this.onWindowPointerMove);
+    document.removeEventListener('pointerleave', this.onDocumentPointerLeave);
     window.removeEventListener('pointerup', this.onWindowPointerUp);
     for (const rt of this.layers.values()) {
       rt.tailSpineRig?.destroy();
       rt.softMesh.destroy();
+      rt.maskedTexture?.destroy(true);
       rt.maskGraphics?.destroy();
     }
     if (this.app) {

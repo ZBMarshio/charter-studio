@@ -1,6 +1,6 @@
 # Charter Studio
 
-零商业 SDK 依赖的本地二次元 **Live2D-style 2.5D** 软体虚拟形象舞台与透明桌面挂件。支持 **2K 常服立绘 ↔ Q 版大头娃娃** 一键热切换、**100% 离线 60FPS 摄像头面捕**，以及可随时扩展新服装、独立配饰与贴图表情的四层资产清单架构。
+零商业 SDK 依赖的本地二次元 **Live2D-style 2.5D** 软体虚拟形象舞台与透明桌面挂件。支持 **冬日毛领制服、奶油白针织常服、Q 版** 一键热切换、**100% 离线 60FPS 摄像头面捕**，以及可随时扩展新服装、独立配饰与贴图表情的四层资产清单架构。
 
 > 本项目为独立开源的 2.5D 软体渲染实现，未使用任何商业 SDK 或 `.moc3` 格式，与 Live2D Inc. 无任何关联。
 
@@ -50,7 +50,7 @@ npm run dev
 
 | 操作 / 快捷键 | 说明 |
 | :--- | :--- |
-| **右键人物** | 打开快捷菜单（切换面捕/鼠标/手动、表情预设、展示比例、皮肤与配饰、挂件尺寸、置顶、展开/收起控制台、退出） |
+| **右键人物** | 打开快捷菜单（切换面捕/鼠标/手动、表情预设、展示比例、形态与配饰、挂件尺寸、置顶、展开/收起控制台、退出） |
 | **左键拖拽人物** | 挂件模式下移动桌面位置；网页模式下平移画布 |
 | **鼠标滚轮** | 微调镜头缩放 |
 | **`1` ~ `5`** | 切换 5 组预设表情（冷萌默认 / 虎牙轻笑 / 俏皮 Wink / 害羞飞机耳 / 微傲娇斜眼） |
@@ -67,10 +67,11 @@ npm run dev
 charter-studio/
 ├── assets/
 │   ├── avatar_manifest.json       # 四层角色清单（形态 / 换装 / 配饰 / 表情贴图）
-│   ├── base-2K.png                # 2K 常服主底图与头图元数据
-│   ├── layers/                    # 2K 常服 26 张对齐透明图层 + rig_config.json
-│   ├── skins/chibi/               # Q 版大头娃娃皮肤（24 张对齐透明图层 + rig_config.json）
-│   └── sheets/                    # 预留：角色三视图与细节设定集目录
+│   ├── charter_studio.*           # 桌面图标
+│   └── models/
+│       ├── winter_coat/           # 冬日毛领制服（初版）
+│       ├── casual_knit/           # 奶油白针织常服
+│       └── chibi/                 # Q 版
 ├── desktop/                       # Electron 无边框透明桌面挂件外壳与内置静态服务
 ├── docs/                          # 拆层提示词清单、角色最终提示词与路线图
 ├── shared/                        # rig_config 与 avatar_manifest JSON Schema 契约
@@ -83,9 +84,11 @@ charter-studio/
 
 ---
 
-## 扩展新皮肤 / 换装 / 配饰
+## 扩展新形态 / 换装 / 配饰
 
-1. **制作新皮肤或新服装图层**：参考 [docs/LAYERING_GUIDE_2K.md](docs/LAYERING_GUIDE_2K.md) 或 [docs/LAYERING_GUIDE_CHIBI.md](docs/LAYERING_GUIDE_CHIBI.md) 输出绿幕分层图，使用 Python 流水线自动抠图对齐：
+详见[美术资产索引](assets/README.md)和[设定集与换装流程](docs/OUTFIT_AND_SHEET_WORKFLOW.md)。
+
+1. **制作新形态或新服装图层**：参考 [docs/LAYERING_GUIDE_2K.md](docs/LAYERING_GUIDE_2K.md) 或 [docs/LAYERING_GUIDE_CHIBI.md](docs/LAYERING_GUIDE_CHIBI.md) 输出绿幕分层图，使用 Python 流水线自动抠图对齐：
    ```powershell
    python -m pip install -r tools/requirements.txt
    python tools/process_layers.py --base <底图> --head-meta <头图元数据> --input <绿幕目录> --output <输出目录>

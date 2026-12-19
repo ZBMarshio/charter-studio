@@ -22,5 +22,5 @@
 
 - 镜头按钮同时写入缩放和垂直偏移。脸部特写沿用任务书的 `2.35` 和 `660`。若当前画幅中眼睛偏高，按住画布向下拖动即可调整。重新选择景别时引擎会清除手动平移。
 - 打开支点叠加层后，画布拖动和数字输入都通过控制器同步。坐标使用主画布像素，步进为 1，最终精度取决于引擎。列表按实际 Rig 的图层 ID 更新，支持异步载入。
-- **复制 pivot_overrides.json** 会复制按图层 ID 索引的 `{x, y}` 对象。把剪贴板内容保存到 `assets/layers/pivot_overrides.json` 后，Python 图层工具下次处理时会优先采用这些支点。
+- **复制 pivot_overrides.json** 会复制按图层 ID 索引的 `{x, y}` 对象。把剪贴板内容保存到 `assets/models/winter_coat/layers/pivot_overrides.json` 后，Python 图层工具下次处理时会优先采用这些支点。
 - **下载 rig_config.json** 导出当前完整配置。网页只发起浏览器下载，项目内的原始配置保持不变。

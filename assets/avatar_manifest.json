@@ -8,7 +8,12 @@
       {
         "id": "winter_coat_turnaround",
         "name": "冬日毛领制服 · 三视图与细节设定集 (4K)",
-        "file": "/assets/sheets/winter_coat_sheet.png"
+        "file": "/assets/models/winter_coat/sheets/turnaround.png"
+      },
+      {
+        "id": "casual_knit_turnaround",
+        "name": "奶油白针织日常装 · 三视图与细节设定集 (4K)",
+        "file": "/assets/models/casual_knit/sheets/turnaround.png"
       }
     ]
   },
@@ -16,10 +21,10 @@
   "skins": [
     {
       "id": "default",
-      "name": "常服 2K 立绘",
+      "name": "冬日毛领制服",
       "badge": "2K",
-      "rigUrl": "/assets/layers/rig_config.json",
-      "layerBaseUrl": "/assets/layers",
+      "rigUrl": "/assets/models/winter_coat/layers/rig_config.json",
+      "layerBaseUrl": "/assets/models/winter_coat/layers",
       "cameraPresets": [
         { "id": "full", "name": "全身构图", "zoom": 0.94, "offsetY": 0 },
         { "id": "half", "name": "半身展示", "zoom": 1.72, "offsetY": 385 },
@@ -49,11 +54,49 @@
       "extraExpressions": []
     },
     {
+      "id": "casual_knit",
+      "name": "奶油白针织常服",
+      "badge": "2K",
+      "rigUrl": "/assets/models/casual_knit/layers/rig_config.json",
+      "layerBaseUrl": "/assets/models/casual_knit/layers",
+      "cameraPresets": [
+        { "id": "full", "name": "全身构图", "zoom": 0.94, "offsetY": 0 },
+        { "id": "half", "name": "半身展示", "zoom": 1.72, "offsetY": 385 },
+        { "id": "face", "name": "脸部特写", "zoom": 2.35, "offsetY": 660 }
+      ],
+      "tuning": {},
+      "defaultOutfitId": "casual_knit_daily",
+      "outfits": [
+        {
+          "id": "casual_knit_daily",
+          "name": "奶油白针织日常装",
+          "layerOverrides": {},
+          "extraLayers": []
+        }
+      ],
+      "accessories": [
+        {
+          "id": "hair_bow",
+          "name": "雾灰蓝细交叉发带",
+          "defaultVisible": true,
+          "layerIds": ["hair_bow"]
+        },
+        {
+          "id": "cardigan_front",
+          "name": "开衫前景微摆层",
+          "defaultVisible": true,
+          "layerIds": ["cardigan_front"]
+        }
+      ],
+      "overlays": [],
+      "extraExpressions": []
+    },
+    {
       "id": "chibi",
       "name": "Q版大头娃娃",
       "badge": "CHIBI",
-      "rigUrl": "/assets/skins/chibi/layers/rig_config.json",
-      "layerBaseUrl": "/assets/skins/chibi/layers",
+      "rigUrl": "/assets/models/chibi/layers/rig_config.json",
+      "layerBaseUrl": "/assets/models/chibi/layers",
       "cameraPresets": [
         { "id": "full", "name": "全身构图", "zoom": 1.06, "offsetY": -55 },
         { "id": "half", "name": "半身展示", "zoom": 1.42, "offsetY": 90 },

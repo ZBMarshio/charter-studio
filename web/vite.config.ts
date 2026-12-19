@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 /**
  * Serves ../assets directly at /assets/* in dev mode so processed layers
- * (assets/layers/*.png and assets/layers/rig_config.json) hot-reload without copying.
+ * (assets/models/winter_coat/layers/*.png and assets/models/winter_coat/layers/rig_config.json) hot-reload without copying.
  */
 function serveProjectAssets() {
   const assetsRoot = path.resolve(__dirname, '../assets');

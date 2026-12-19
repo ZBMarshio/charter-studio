@@ -31,7 +31,7 @@
 - 编写 Python 脚本 `tools/process_layers.py`，一键完成：
   1. **精准绿幕抠图 + 绿溢色去除（Despill）**；
   2. **像素级对齐校准**（基于特征点/相关性对齐到 `assets/base.png` 坐标系，解决 Gemini 偶发 2~5px 偏移）；
-  3. 输出透明 RGBA PNG 到 `assets/layers/` 并自动生成基础 `rig_config.json`（Z-index、父子层级、枢轴点 `pivot`、边界框）。
+  3. 输出透明 RGBA PNG 到 `assets/models/winter_coat/layers/` 并自动生成基础 `rig_config.json`（Z-index、父子层级、枢轴点 `pivot`、边界框）。
 
 ### Phase 3：阶段一成果 —— 本机网页端可动舞台 + 右侧实时滑块控制台
 - 技术栈：`Vite + TypeScript + PixiJS / WebGL2`（纯本地前端，零商业 Live2D SDK 依赖，参考 `Return7-T/nano-live2d-studio` 架构）。
@@ -55,7 +55,7 @@
 为避免代码冲突，按目录与数据契约完全解耦，三线同时推进：
 
 ### 1. 你（使用 Gemini Pro 网页端）
-- 负责按我出具的《Gemini 绿幕拆层提示词手册》逐层出图并丢进 `assets/raw_layers/`；
+- 负责按我出具的《Gemini 绿幕拆层提示词手册》逐层出图并丢进 `assets/models/winter_coat/raw_layers/`；
 - 肉眼确认每张拆分部件的画风一致性。
 
 ### 2. 我（Antigravity 主控）

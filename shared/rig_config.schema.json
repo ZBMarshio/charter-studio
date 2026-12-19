@@ -20,7 +20,7 @@
     },
     "baseImage": {
       "type": "string",
-      "description": "Relative path from project root to master base image, e.g. assets/base-2K.png"
+      "description": "Relative path from project root to master base image, e.g. assets/models/winter_coat/base.png"
     },
     "headCropMeta": {
       "type": "object",
@@ -40,7 +40,7 @@
         "properties": {
           "id": { "type": "string" },
           "name": { "type": "string" },
-          "file": { "type": "string", "description": "Filename inside assets/layers/, e.g. 01_tail.png" },
+          "file": { "type": "string", "description": "Filename inside assets/models/winter_coat/layers/, e.g. 01_tail.png" },
           "zIndex": { "type": "integer" },
           "parent": {
             "type": "string",

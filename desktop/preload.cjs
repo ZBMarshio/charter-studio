@@ -57,7 +57,7 @@ contextBridge.exposeInMainWorld('charterDesktop', {
   onGlobalCursor(callback) {
     const handler = (_event, payload) => {
       if (payload && typeof payload.nx === 'number' && typeof payload.ny === 'number') {
-        callback(payload.nx, payload.ny);
+        callback(payload.nx, payload.ny, payload.active !== false);
       }
     };
     ipcRenderer.on('widget:global-cursor', handler);

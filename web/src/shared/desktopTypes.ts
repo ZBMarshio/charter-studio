@@ -46,7 +46,7 @@ export interface CharterDesktopBridge {
   onMenuAction(callback: (action: DesktopMenuAction) => void): () => void;
   onTrayAction(callback: (action: string) => void): () => void;
   setGlobalCursorTracking(enabled: boolean): void;
-  onGlobalCursor(callback: (nx: number, ny: number) => void): () => void;
+  onGlobalCursor(callback: (nx: number, ny: number, active: boolean) => void): () => void;
 }
 
 declare global {

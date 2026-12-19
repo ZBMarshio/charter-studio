@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 import process_layers as processor
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / "assets"
+ASSETS = ROOT / "assets" / "models" / "winter_coat"
 SCHEMA = ROOT / "shared" / "rig_config.schema.json"
 SCREEN = (8, 245, 16)
 MASTER = (2048, 3072)
@@ -148,7 +148,7 @@ class CliTests(unittest.TestCase):
         return result
 
     def test_translation_partial_input_and_rerun(self):
-        with Image.open(ASSETS / "base-2K.png") as base:
+        with Image.open(ASSETS / "base.png") as base:
             raw = shifted_patch(base, [(850, 1000, 1025, 1150)], 7, -5)
             raw.save(self.raw / "01_tail.png")
         head = Image.new("RGB", (512, 512), (22, 229, 26))
@@ -263,7 +263,7 @@ class CliTests(unittest.TestCase):
 
         self.run_cli()
         assert_contract(self, self.rig, read_json(SCHEMA))
-        self.assertEqual(self.rig["baseImage"], "assets/base-2K.png")
+        self.assertEqual(self.rig["baseImage"], "assets/models/winter_coat/base.png")
         self.assertEqual(self.rig["canvas"], {"width": 2048, "height": 3072})
         self.assertEqual(self.report["missing"], [])
         self.assertEqual(len(self.layers), 20)

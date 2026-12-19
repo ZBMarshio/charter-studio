@@ -29,8 +29,11 @@ export class DoublePendulumChain {
   public omega1 = 0;
   public omega2 = 0;
   private elapsed = 0;
+  private opts: DoublePendulumOptions;
 
-  constructor(private opts: DoublePendulumOptions) {}
+  constructor(opts: DoublePendulumOptions) {
+    this.opts = opts;
+  }
 
   public reset(): void {
     this.theta1 = 0;
@@ -138,12 +141,15 @@ export class DoublePendulumChain {
 export class DampedSpring1D {
   public value = 0;
   public velocity = 0;
+  private freqHz: number;
+  private dampingRatio: number;
+  private maxAbs: number;
 
-  constructor(
-    private freqHz: number,
-    private dampingRatio: number,
-    private maxAbs = 1.5
-  ) {}
+  constructor(freqHz: number, dampingRatio: number, maxAbs = 1.5) {
+    this.freqHz = freqHz;
+    this.dampingRatio = dampingRatio;
+    this.maxAbs = maxAbs;
+  }
 
   public reset(v = 0): void {
     this.value = v;
@@ -153,12 +159,14 @@ export class DampedSpring1D {
   public step(target: number, dtSec: number, impulse = 0): number {
     const dt = Math.min(Math.max(dtSec, 0.001), 0.05);
     const w = 2 * Math.PI * this.freqHz;
-    const sub = 3;
+    const sub = Math.max(3, Math.ceil(dt * 180));
     const h = dt / sub;
 
-    this.velocity += impulse;
+    // Integrate continuous drive uniformly across 180Hz substeps (60Hz baseline)
+    // so 30/60/120/165/240Hz produce virtually identical trajectories.
+    const driveAccel = impulse * 60;
     for (let i = 0; i < sub; i++) {
-      const accel = -w * w * (this.value - target) - 2 * this.dampingRatio * w * this.velocity;
+      const accel = -w * w * (this.value - target) - 2 * this.dampingRatio * w * this.velocity + driveAccel;
       this.velocity += accel * h;
       this.value += this.velocity * h;
     }

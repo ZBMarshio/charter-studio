@@ -1,0 +1,43 @@
+{
+  "width": 3840,
+  "height": 2560,
+  "title": "CHARTER — CASUAL KNIT DESIGN",
+  "titleCn": "奶油白针织日常装",
+  "subtitle": "FRONT / SIDE / BACK  ·  CHARACTER REFERENCE SHEET",
+  "output": "assets/models/casual_knit/sheets/turnaround.png",
+  "inputs": {
+    "front": "assets/models/casual_knit/base.png",
+    "side": "assets/models/casual_knit/sheets/side.png",
+    "back": "assets/models/casual_knit/sheets/back.png",
+    "expressions": "assets/models/casual_knit/sheets/expressions.png",
+    "details": "assets/models/casual_knit/sheets/details.png"
+  },
+  "expressionsLabels": [
+    { "cn": "冷萌淡笑", "en": "Gentle Smile" },
+    { "cn": "俏皮 Wink", "en": "Playful Wink" },
+    { "cn": "笑眼虎牙", "en": "Happy Fang" },
+    { "cn": "害羞飞机耳", "en": "Shy Airplane Ears" }
+  ],
+  "detailsLabels": [
+    { "cn": "异色瞳与泪痣", "en": "Heterochromia & Beauty Mark" },
+    { "cn": "猫耳与细发带", "en": "Cat Ears & Side Ribbon" },
+    { "cn": "针织开衫与纹理", "en": "Cardigan & Knit Layering" },
+    { "cn": "猫尾、堆堆袜与乐福鞋", "en": "Tail, Slouch Socks & Loafers" }
+  ],
+  "palette": [
+    { "name": "雾霾冰蓝", "hex": "#B8CCFA" },
+    { "name": "纯冰雪白", "hex": "#F7FAFF" },
+    { "name": "奶油针织", "hex": "#F3EDE2" },
+    { "name": "雾灰蓝", "hex": "#99ACC4" },
+    { "name": "烟灰蓝", "hex": "#4E5A6E" },
+    { "name": "哑光炭黑", "hex": "#2B2E35" },
+    { "name": "暖琥珀金", "hex": "#E09F35" },
+    { "name": "冰晶青蓝", "hex": "#3CB0E5" }
+  ],
+  "notes": [
+    "比例：5.7 头身娇小少女比例，轻薄空气刘海与清冷猫系淡笑",
+    "视角约定：画面左暖琥珀金瞳 + 雪白挑染；画面右冰蓝瞳 + 泪痣 + 细发带",
+    "穿搭层次：奶油白针织浅木扣开衫 × 雾灰蓝坑条打底 × 烟灰蓝呢料百褶裙",
+    "留白克制：素面猫耳与白尖猫尾，日常极简耐看、节日可叠加独立配饰"
+  ]
+}
