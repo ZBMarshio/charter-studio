@@ -40,7 +40,11 @@ export class OneEuroFilter {
       channel.raw = raw;
       channel.velocity += velocityAlpha * (derivative - channel.velocity);
       const fast = fastChannels.has(key);
-      const cutoff = minCutoff * (fast ? 1.8 : 1) + beta * (fast ? 2.2 : 1) * Math.abs(channel.velocity);
+      // Leave the resting cutoff unchanged. A deliberate turn or lean can
+      // pass through faster without amplifying small stationary jitter.
+      const movingHead = key === 'headYaw' || key === 'headShiftX' || key === 'headShiftY';
+      const speedGain = fast ? 2.2 : movingHead ? 3.2 : 1;
+      const cutoff = minCutoff * (fast ? 1.8 : 1) + beta * speedGain * Math.abs(channel.velocity);
       channel.value += alpha(dt, cutoff) * (raw - channel.value);
       output[key] = channel.value;
     }

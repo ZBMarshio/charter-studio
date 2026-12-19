@@ -152,6 +152,40 @@ test('closed, smiling, small-O and open-fang mouth ranges', () => {
   closeTo(map({ mouthPucker: 0.2, mouthFrownRight: 0.5 }).mouthSmile, -0.41);
 });
 
+test('temple translation stays independent of yaw, camera distance and calibration', () => {
+  function sample(cx, cy, span, noseX) {
+    const result = frame({}, noseX);
+    const points = result.faceLandmarks[0];
+    points[234] = { x: cx - span / 2, y: cy };
+    points[454] = { x: cx + span / 2, y: cy };
+    return readFace(result, .75);
+  }
+  for (const span of [.2, .4]) {
+    const center = sample(.5, .5, span, .5).pose;
+    const turn = sample(.5, .5, span * .85, .61);
+    const rotated = mapBlendshapes(turn, { ...center, yaw: 0 }, defaults);
+    closeTo(rotated.headYaw, -.5);
+    closeTo(rotated.headShiftX, 0);
+    closeTo(rotated.headShiftY, 0);
+    closeTo(rotated.bodySway, 0);
+    const lean = sample(.5 + span / 4, .5 - span / 6, span, .58);
+    for (const mirrored of [true, false]) {
+      const p = mapBlendshapes(lean, center, { ...defaults, mirrored });
+      closeTo(p.headYaw, 0);
+      closeTo(p.headShiftX, mirrored ? .6 : -.6);
+      closeTo(p.headShiftY, -.3);
+      closeTo(p.bodySway, p.headShiftX * .64);
+      const reset = mapBlendshapes(lean, lean.pose, { ...defaults, mirrored });
+      closeTo(reset.headShiftX, 0);
+      closeTo(reset.headShiftY, 0);
+    }
+    const partial = mapBlendshapes(readFace(frame({}, .7)), center, defaults);
+    closeTo(partial.headShiftX, 0);
+    closeTo(partial.headShiftY, 0);
+    closeTo(partial.bodySway, 0);
+  }
+});
+
 test('One-Euro fast channels follow a wink and reset without stale values', () => {
   const filter = new OneEuroFilter();
   const idle = map({});

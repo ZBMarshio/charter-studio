@@ -1,12 +1,17 @@
 // Run with Node 24: node web/src/engine/headProjection.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { DEFAULT_AVATAR_PARAMS, DEFAULT_STAGE_OPTIONS } from '../shared/types.ts';
+import { HeadMotion, aimAtPointer } from './HeadMotion.ts';
 import {
   PoseSpringBuffer,
   createHeadWarpGrid,
   evalBezier4x4,
   populateHeadWarp,
-  projectEyeTurnX,
+  createEyeSocket,
+  projectEyePoint,
+  sampleHeadTurn,
   projectHeadPoint,
   softKneeSigned,
 } from './BezierFFD.ts';
@@ -32,123 +37,146 @@ test('softKneeSigned is linear inside sweet spot, C2-smooth at knee, and bounded
   assert.equal(softKneeSigned(-1.0, 0.52, 0.82), -full);
 });
 
-test('projectHeadPoint has zero centerline slope crease and keeps 2K & Chibi far eyes strictly inside far cheek', () => {
-  const rigs = [
-    {
-      name: '2K default',
-      scale: 2048 / 864,
-      headBbox: { x: 857, y: 195, width: 355, height: 446 },
-      headPivotX: 1034.5,
-      cheekLeftX: 861,
-      cheekRightX: 1201,
-      cheekSampleY: 475,
-      eyeL: { socketCx: 937.5, halfW: 58.5, outerX: 879, y: 473 },
-      eyeR: { socketCx: 1123.5, halfW: 58.5, outerX: 1182, y: 471 },
-    },
-    {
-      name: 'Chibi',
-      scale: 2048 / 864,
-      headBbox: { x: 446, y: 664, width: 1165, height: 1158 },
-      headPivotX: 1028.5,
-      cheekLeftX: 451,
-      cheekRightX: 1608,
-      cheekSampleY: 1420,
-      eyeL: { socketCx: 740, halfW: 166, outerX: 574, y: 1415 },
-      eyeR: { socketCx: 1318, halfW: 166, outerX: 1484, y: 1415 },
-    },
-  ];
-
+function loadSkin(path, cheekLeftX, cheekRightX, cheekY) {
+  const url = new URL('../../../assets/' + path + 'layers/rig_config.json', import.meta.url);
+  const rig = JSON.parse(readFileSync(url, 'utf8'));
+  const layer = id => rig.layers.find(l => l.id === id);
+  const { bbox: b, pivot } = layer('head_base');
+  const scale = rig.canvas.width / 864;
+  const radius = b.width / 2;
+  const y = b.y + b.height * .96;
   const out = new Float32Array(2);
   const warp = createHeadWarpGrid();
-  const vec = [0, 0];
+  const delta = [0, 0];
 
-  for (const rig of rigs) {
-    const headPivotY = rig.headBbox.y + rig.headBbox.height * 0.96;
-    const headCenterY = rig.headBbox.y + rig.headBbox.height * 0.58;
-    const faceRxPx = rig.headBbox.width * 0.5;
-    const faceRyPx = rig.headBbox.height * 0.52;
-
-    // 1. Check C1 smoothness across rawLx = 0 at extreme yaw
-    const axTest = softKneeSigned(1.0);
-    const ctxCenter = {
-      headPivotX: rig.headPivotX,
-      headPivotY,
-      headCenterY,
-      faceRxPx,
-      faceRyPx,
-      deformedHeadX: rig.headPivotX + axTest * 1.8 * rig.scale,
-      deformedHeadY: headPivotY,
-      ax: axTest,
-      ay: 0,
-      totalHeadRot: 0,
-      scale: rig.scale,
+  function project(rawYaw, pitch = 0, roll = 0, smile = 0, open = 0) {
+    const ax = softKneeSigned(rawYaw);
+    const ay = softKneeSigned(pitch, .58, .86) - ax * ax * .042;
+    const ctx = {
+      headPivotX: pivot.x, headPivotY: y, headCenterY: b.y + b.height * .58,
+      faceRxPx: radius, faceRyPx: b.height * .52, deformedHeadX: pivot.x, deformedHeadY: y,
+      turn: sampleHeadTurn(ax, radius), ax, ay, totalHeadRot: roll, scale,
     };
-    const h = 0.5;
-    projectHeadPoint(rig.headPivotX - h, headCenterY, 0.76, 0.7, 0.08, ctxCenter, out, 0);
-    const xMinus = out[0];
-    projectHeadPoint(rig.headPivotX, headCenterY, 0.76, 0.7, 0.08, ctxCenter, out, 0);
-    const xZero = out[0];
-    projectHeadPoint(rig.headPivotX + h, headCenterY, 0.76, 0.7, 0.08, ctxCenter, out, 0);
-    const xPlus = out[0];
-    const dLeft = (xZero - xMinus) / h;
-    const dRight = (xPlus - xZero) / h;
-    assert.ok(Math.abs(dRight - dLeft) < 2e-3, `${rig.name}: centerline slope kink ${dLeft} vs ${dRight}`);
+    populateHeadWarp(warp, ax, ay, open, smile, scale, ctx.turn);
+    function skin(x, y) {
+      // SoftMesh adds four transparent pixels on every side.
+      evalBezier4x4((x - b.x + 4) / (b.width + 8), (y - b.y + 4) / (b.height + 8), warp, delta);
+      projectHeadPoint(x + delta[0], y + delta[1], .36, .32, .05, ctx, out, 0);
+      return [...out];
+    }
+    function eye(side) {
+      const lid = layer(side < 0 ? 'eyelid_L' : 'eyelid_R').bbox;
+      const cx = lid.x + lid.width / 2, cy = lid.y + lid.height / 2;
+      const socket = createEyeSocket(cx, cy, lid.width / 2, side, ctx);
+      function point(t) {
+        projectEyePoint(cx + t * lid.width / 2, cy, socket, ctx, out, 0);
+        return out[0];
+      }
+      return { point, width: (point(1) - point(-1)) / lid.width, offset: point(0) - cx };
+    }
+    function lip(x) {
+      projectHeadPoint(x, layer('mouth_closed').pivot.y, .76, .7, .06, ctx, out, 0);
+      return out[0];
+    }
+    return { skin, eye, lip };
+  }
+  return { project, b, radius, center: pivot.x, cheekLeftX, cheekRightX, cheekY };
+}
 
-    // 2. Check across full yaw sweep [-1..+1] and pitch [-0.6..+0.6] that far outer eyelash stays well inside far cheek
-    for (const rawYaw of [-1, -0.75, -0.5, 0.5, 0.75, 1]) {
-      for (const rawPitch of [-0.5, 0, 0.5]) {
-        const ax = softKneeSigned(rawYaw);
-        const ay = softKneeSigned(rawPitch, 0.58, 0.86);
-        const ctx = {
-          headPivotX: rig.headPivotX,
-          headPivotY,
-          headCenterY,
-          faceRxPx,
-          faceRyPx,
-          deformedHeadX: rig.headPivotX + ax * 1.8 * rig.scale,
-          deformedHeadY: headPivotY - ay * 2.8 * rig.scale,
-          ax,
-          ay,
-          totalHeadRot: 0,
-          scale: rig.scale,
-        };
-        populateHeadWarp(warp, ax, ay, 0, 0, rig.scale);
+const skins = [loadSkin('', 861, 1201, 475), loadSkin('skins/chibi/', 451, 1608, 1420)];
 
-        if (rawYaw > 0) {
-          // Turning screen-right: right eye & right cheek are FAR side
-          const u = (rig.cheekRightX - rig.headBbox.x) / rig.headBbox.width;
-          const v = (rig.cheekSampleY - rig.headBbox.y) / rig.headBbox.height;
-          evalBezier4x4(u, v, warp, vec);
-          projectHeadPoint(rig.cheekRightX + vec[0], rig.cheekSampleY + vec[1], 0.36, 0.32, 0.11, ctx, out, 0);
-          const farCheekX = out[0];
+test('centerline stays smooth and both rigs retain the outer-lash safety margin', () => {
+  for (const { project, center, cheekLeftX, cheekRightX, cheekY } of skins) {
+    for (const yaw of [-1, -.75, -.5, .5, .75, 1]) {
+      for (const pitch of [-.5, 0, .5]) {
+        const { skin, eye, lip } = project(yaw, pitch);
+        const slopeChange = (lip(center + .5) + lip(center - .5) - 2 * lip(center)) / .5;
+        assert.ok(Math.abs(slopeChange) < .002);
+        const side = Math.sign(yaw);
+        const cheek = skin(side > 0 ? cheekRightX : cheekLeftX, cheekY)[0];
+        const margin = side * (cheek - eye(side).point(side));
+        assert.ok(margin > 12, `lash margin ${margin} at yaw ${yaw} pitch ${pitch}`);
+      }
+    }
+  }
+});
 
-          const eyePreX = projectEyeTurnX(rig.eyeR.outerX, rig.eyeR.socketCx, rig.eyeR.halfW, 1, ax);
-          projectHeadPoint(eyePreX, rig.eyeR.y, 0.8, 0.76, 0.08, ctx, out, 0);
-          const farLashX = out[0];
+test('both skins retain neutral artwork, separate nose/lips/chin depth and round far eyes', () => {
+  for (const { project, center, b, radius } of skins) {
+    const neutral = project(0);
+    assert.equal(neutral.lip(center), center);
+    for (const side of [-1, 1]) {
+      assert.equal(neutral.eye(side).width, 1);
+      const { eye, lip, skin } = project(side);
+      const nose = side * (skin(center, b.y + .74 * b.height)[0] - center);
+      const mouth = side * (lip(center) - center);
+      const chin = side * (skin(center, b.y + .99 * b.height)[0] - center);
+      assert.ok(nose > mouth + .025 * radius && mouth > chin + .025 * radius);
+      assert.ok(mouth / radius > .24 && mouth / radius < .29);
+      assert.ok(eye(side).width > .72 && eye(side).width < .80);
+      assert.ok(eye(-side).width >= 1 && eye(-side).width < 1.06);
+      let previous = 0;
+      for (let i = 1; i <= 100; i++) {
+        const far = project(side * i / 100).eye(side);
+        const offset = side * far.offset;
+        assert.ok(offset >= previous && offset - previous < radius * .005);
+        assert.ok(far.point(-1) < far.point(0) && far.point(0) < far.point(1));
+        previous = offset;
+      }
+    }
+  }
+});
 
-          assert.ok(
-            farLashX < farCheekX - 12,
-            `${rig.name} yaw=${rawYaw} pitch=${rawPitch}: far right lash (${farLashX.toFixed(1)}) must stay >12px inside far cheek (${farCheekX.toFixed(1)})`
-          );
-        } else {
-          // Turning screen-left: left eye & left cheek are FAR side
-          const u = (rig.cheekLeftX - rig.headBbox.x) / rig.headBbox.width;
-          const v = (rig.cheekSampleY - rig.headBbox.y) / rig.headBbox.height;
-          evalBezier4x4(u, v, warp, vec);
-          projectHeadPoint(rig.cheekLeftX + vec[0], rig.cheekSampleY + vec[1], 0.36, 0.32, 0.11, ctx, out, 0);
-          const farCheekX = out[0];
-
-          const eyePreX = projectEyeTurnX(rig.eyeL.outerX, rig.eyeL.socketCx, rig.eyeL.halfW, -1, ax);
-          projectHeadPoint(eyePreX, rig.eyeL.y, 0.8, 0.76, 0.08, ctx, out, 0);
-          const farLashX = out[0];
-
-          assert.ok(
-            farLashX > farCheekX + 12,
-            `${rig.name} yaw=${rawYaw} pitch=${rawPitch}: far left lash (${farLashX.toFixed(1)}) must stay >12px inside far cheek (${farCheekX.toFixed(1)})`
-          );
+test('no folded head triangles through pitch, roll and expression combinations', () => {
+  function area([x, y], [u, v], [s, t]) { return (u - x) * (t - y) - (v - y) * (s - x); }
+  for (const { project, b } of skins) {
+    for (let i = -20; i <= 20; i++) {
+      for (const pitch of [-1, 0, 1]) {
+        for (const smile of [0, 1.15]) {
+          const { skin } = project(i / 20, pitch, i * .015, smile, 1);
+          let previous;
+          for (let row = 0; row <= 18; row++) {
+            const points = Array.from({ length: 21 }, (_, col) =>
+              skin(b.x - 4 + (b.width + 8) * col / 20, b.y - 4 + (b.height + 8) * row / 18));
+            if (previous) for (let j = 1; j <= 20; j++) {
+              assert.ok(area(previous[j - 1], previous[j], points[j - 1]) > 0);
+              assert.ok(area(previous[j], points[j], points[j - 1]) > 0);
+            }
+            previous = points;
+          }
         }
       }
     }
+  }
+});
+
+test('mouse reaches 90% in 180–240 ms, brakes on reversal and leads the shoulder', () => {
+  for (const hz of [30, 60, 120]) {
+    const motion = new HeadMotion();
+    const target = { ...DEFAULT_AVATAR_PARAMS };
+    const pose = { ...target };
+    const options = { ...DEFAULT_STAGE_OPTIONS, trackingMode: 'mouse' };
+    aimAtPointer(target, { x: 1, y: 0 });
+    let response;
+    for (let i = 1; i <= hz; i++) {
+      motion.step(target, pose, options, 1 / hz);
+      if (i === 1) {
+        assert.ok(softKneeSigned(pose.headYaw) > motion.neckYaw);
+        assert.equal(pose.bodySway, 0);
+      }
+      if (softKneeSigned(pose.headYaw) >= .9 * softKneeSigned(target.headYaw)) response ??= i / hz;
+    }
+    assert.ok(response >= .18 && response <= .24);
+    assert.ok(pose.bodySway > 0 && pose.bodySway < .16);
+    motion.reset();
+    for (let i = 0; i < hz / 12; i++) motion.step(target, pose, options, 1 / hz);
+    const before = pose.headYaw;
+    aimAtPointer(target, { x: -1, y: 0 });
+    for (let i = 0; i < hz / 4; i++) {
+      motion.step(target, pose, options, 1 / hz);
+      assert.ok(pose.headYaw < before + .04 && pose.headYaw >= -.83);
+    }
+    assert.ok(pose.headYaw < -.7);
   }
 });
 

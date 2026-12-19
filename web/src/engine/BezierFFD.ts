@@ -1,14 +1,4 @@
-/**
- * 1D & 4x4 Cubic Bezier Free-Form Deformation (FFD) + C2 Soft-Knee Pose Buffers +
- * 2.5D Cylindrical/Spherical Dome Head Projection.
- *
- * Designed to eliminate single-illustration 2.5D side-turn artifacts:
- * 1. C2-continuous soft-knee hydraulic yaw/pitch cushion prevents extreme-angle mesh tearing.
- * 2. C-infinity smooth foreshortening eliminates the nose/mouth centerline crease at rawLx = 0.
- * 3. Elliptic dome depth falloff + unified eye-socket foreshortening keep the far eye & lashes
- *    strictly inside the anime 3/4 ogee cheek silhouette (temple indent + rounded cheek-apple).
- */
-
+/** Cubic FFD for expressions, pose filtering and rig-relative head projection. */
 export function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
 }
@@ -103,10 +93,13 @@ export function populateHeadWarp(
   ay: number,
   mouthOpen: number,
   smileLift: number,
-  scale: number
+  scale: number,
+  turn: HeadTurn
 ): void {
-  const c = ax * 13.2 * scale;
-  const e = ax * 3.4 * scale;
+  // Local contour sculpt is separate from the skull rotation. The same canvas
+  // can carry very different head sizes, so use the face radius for yaw.
+  const c = turn.cheek;
+  const e = turn.temple;
   const fL = Math.max(0, -ax) * 7.2 * scale; // far-left contour sculpt when turning left
   const fR = Math.max(0, ax) * 7.2 * scale;  // far-right contour sculpt when turning right
   const p = -ay * 6.2 * scale;
@@ -154,8 +147,8 @@ export function populateHeadWarp(
   const farJawLiftL = Math.max(0, -ax) * 4.2 * scale;
   const farJawLiftR = Math.max(0, ax) * 4.2 * scale;
   dx[12] = 0.34 * e + 0.44 * fL + 1.3 * d;
-  dx[13] = 0.64 * c + 0.95 * d;
-  dx[14] = 0.64 * c + 0.95 * d;
+  dx[13] = turn.jaw + 0.95 * d;
+  dx[14] = turn.jaw + 0.95 * d;
   dx[15] = 0.34 * e - 0.44 * fR + 1.3 * d;
   dy[12] = -farJawLiftL;
   dy[13] = jawDrop + 0.24 * p;
@@ -204,30 +197,32 @@ export function evalBezier4x4(
   out[1] = bv0 * r0y + bv1 * r1y + bv2 * r2y + bv3 * r3y;
 }
 
-/**
- * Shared cylindrical horizontal foreshortening for all layers of an eye socket
- * (eye_white, stencil mask contour, iris, eyelids, and eyebrow) anchored around a single
- * anatomical socket center so lashes, sclera, and iris never drift apart on 3/4 turns.
- *
- * Models cos(phi0 + theta)/cos(phi0): near eye opens subtly (+2%), far eye narrows smoothly
- * (~30% at full cushioned turn) with progressive outer-corner wrap away from the cheek edge.
- */
-export function projectEyeTurnX(
-  rx: number,
-  socketCenterX: number,
-  socketHalfWidth: number,
-  side: -1 | 1,
-  ax: number
-): number {
-  const dx = rx - socketCenterX;
-  const halfW = Math.max(22, socketHalfWidth);
-  const turn = ax * side; // > 0 on far turning side, < 0 on near side
-  const baseScale = 1 - 0.19 * turn - 0.19 * turn * Math.tanh(2.2 * turn);
-  const farTurn = Math.max(0, turn);
-  const localU = clamp(dx / halfW, -1.45, 1.45);
-  // Subtle quadratic outer-corner wrap on the far eye (strictly monotonic: d(x')/d(rx) > 0.55)
-  const outerPull = 0.048 * farTurn * halfW * localU * localU * side;
-  return socketCenterX + dx * baseScale - outerPull;
+// Each channel has five poses at -1, -.5, 0, .5 and 1. Cubic Hermite
+// interpolation shares the tangent on both sides of every interior pose.
+function poseCurve(t: number, a: number, b: number, c: number, d: number, e: number): number {
+  const u = t * 2;
+  if (u < -1) return hermite(u + 2, a, b, b - a, (c - a) / 2);
+  if (u < 0) return hermite(u + 1, b, c, (c - a) / 2, (d - b) / 2);
+  if (u < 1) return hermite(u, c, d, (d - b) / 2, (e - c) / 2);
+  return hermite(u - 1, d, e, (e - c) / 2, e - d);
+}
+
+function hermite(t: number, a: number, b: number, da: number, db: number): number {
+  return a + t * (da + t * (3 * (b - a) - 2 * da - db + t * (da + db - 2 * (b - a))));
+}
+
+const fullYaw = softKneeSigned(1);
+export type HeadTurn = ReturnType<typeof sampleHeadTurn>;
+
+export function sampleHeadTurn(ax: number, radius: number) {
+  const t = clamp(ax / fullYaw, -1, 1);
+  const angle = poseCurve(t, -29, -15, 0, 15, 29) * Math.PI / 180;
+  return {
+    t, sin: Math.sin(angle), cos: Math.cos(angle),
+    cheek: radius * poseCurve(t, -.31, -.159, 0, .159, .31),
+    temple: radius * poseCurve(t, -.052, -.037, 0, .037, .052),
+    jaw: radius * poseCurve(t, -.112, -.047, 0, .047, .112),
+  };
 }
 
 export interface HeadProjectionCtx {
@@ -242,70 +237,70 @@ export interface HeadProjectionCtx {
   ay: number;
   totalHeadRot: number;
   scale: number;
+  turn: HeadTurn;
 }
 
-/**
- * 2.5D spherical/cylindrical head projection with:
- * - C-infinity smooth asymmetric foreshortening (zero slope crease at rawLx = 0).
- * - 3D elliptic facial dome depth falloff (center nose/lips/inner-eyes protrude most,
- *   outer temple features curve back toward the skull horizon so far eyes never poke outside cheeks).
- */
-export function projectHeadPoint(
-  x: number,
-  y: number,
-  depthX: number,
-  depthY: number,
-  foreshorten: number,
-  ctx: HeadProjectionCtx,
-  out: Float32Array,
-  outIdx: number
+// Project a socket once, then place lashes, whites, the stencil and the iris
+// in its local frame. Applying the dome to each eye vertex again squeezes
+// the far eye twice. The two sockets retain their own original centers.
+export function createEyeSocket(
+  centerX: number, centerY: number, halfWidth: number, side: -1 | 1, ctx: HeadProjectionCtx
+) {
+  const { turn, faceRxPx, headPivotX } = ctx;
+  const x = centerX - headPivotX;
+  const u = x / faceRxPx;
+  const z = .55 * faceRxPx * Math.max(.25, 1 - .72 * u * u);
+  const sideTurn = turn.t * side;
+  const far = Math.max(0, sideTurn);
+  const tuck = faceRxPx * side * far * far * (.045 + .20 * (1 - far));
+  return {
+    centerX, centerY, halfWidth,
+    projectedX: x * turn.cos + z * turn.sin - tuck,
+    width: poseCurve(sideTurn, 1.02, 1.018, 1, .897, .755),
+    height: 1 - .026 * far * far,
+    outerPull: side * far * far * (2 - far) * .043 * halfWidth,
+  };
+}
+
+export type EyeSocket = ReturnType<typeof createEyeSocket>;
+
+export function projectEyePoint(
+  x: number, y: number, socket: EyeSocket, ctx: HeadProjectionCtx, out: Float32Array, idx: number
 ): void {
-  const {
-    headPivotX,
-    headPivotY,
-    headCenterY,
-    faceRxPx,
-    faceRyPx,
-    deformedHeadX,
-    deformedHeadY,
-    ax,
-    ay,
-    totalHeadRot,
-    scale,
-  } = ctx;
+  const dx = x - socket.centerX;
+  const u = clamp(dx / socket.halfWidth, -1.45, 1.45);
+  const lx = socket.projectedX + dx * socket.width - socket.outerPull * u * u;
+  const sy = socket.centerY + (y - socket.centerY) * socket.height;
+  finishProjection(x, sy, lx, .78, .74, ctx, out, idx);
+}
 
-  const rawLx = x - headPivotX;
-  const rawLy = y - headCenterY;
-  const absAx = Math.abs(ax);
-  const diag = ax * ay;
+/** Orthographic rotation of a shallow dome. The silhouette follows only
+ * part of the cosine contraction, since the visible skull contour changes
+ * as it turns. The back curtain has negative depth. */
+export function projectHeadPoint(
+  x: number, y: number, depthX: number, depthY: number, foreshorten: number,
+  ctx: HeadProjectionCtx, out: Float32Array, outIdx: number
+): void {
+  const { headPivotX, faceRxPx, turn } = ctx;
+  const dx = x - headPivotX;
+  const u = dx / faceRxPx;
+  const depth = depthX > 0 ? depthX / (1 + u * u * (1 + 1.1 * u * u)) : depthX * .55;
+  const z = .72 * faceRxPx * depth;
+  const lx = dx * lerp(1, turn.cos, foreshorten * 6) + z * turn.sin;
+  finishProjection(x, y, lx, depth, depthY, ctx, out, outIdx);
+}
 
-  const rxNorm = Math.max(70, faceRxPx);
-  const ux = clamp(rawLx / rxNorm, -1.35, 1.35);
-
-  // C-infinity smooth near/far foreshortening across the facial centerline (ux = 0)
-  const sideCurve = Math.tanh(ux * 2.15) * ax; // > 0 on far side, < 0 on near side
-  const asymScale = 1 - absAx * foreshorten * 0.92 - sideCurve * foreshorten * 0.62;
-
-  // Elliptic 3D facial dome: high-depth foreground features (eyes/mouth/brows, depthX > 0.36)
-  // taper smoothly in Z toward the outer temples so far features wrap inside the cheek horizon.
-  // Squared positive sideCurve ensures C1 continuity (zero derivative jump) across ux = 0!
-  const surfaceBlend = clamp((depthX - 0.36) / 0.46, 0, 1);
-  const posSide = Math.max(0, sideCurve);
-  const farHorizonTuck = posSide * posSide * 0.28 * surfaceBlend;
-  const domeZ = 1 - 0.44 * Math.min(1.25, ux * ux) * surfaceBlend - farHorizonTuck;
-  const effDepthX = depthX > 0 ? depthX * Math.max(0.32, domeZ) : depthX;
-
-  let lx = rawLx * asymScale + ax * 14.2 * scale * effDepthX;
-  let ly = y - headPivotY - ay * 11.2 * scale * depthY;
-
-  // Spherical cheek curvature + diagonal coupling
-  const nx = clamp(rawLx / Math.max(80, faceRxPx * 1.25), -1.6, 1.6);
-  const ny = clamp(rawLy / Math.max(80, faceRyPx * 1.25), -1.6, 1.6);
-  lx += diag * ny * 3.2 * scale * effDepthX;
-  ly += -nx * nx * ay * 2.4 * scale * effDepthX - diag * nx * 2.8 * scale * depthY;
-
+function finishProjection(
+  x: number, y: number, lx: number, depthX: number, depthY: number,
+  ctx: HeadProjectionCtx, out: Float32Array, idx: number
+): void {
+  const { headPivotX, headPivotY, headCenterY, faceRxPx, faceRyPx, ax, ay, scale, totalHeadRot } = ctx;
+  const nx = clamp((x - headPivotX) / (faceRxPx * 1.25), -1.6, 1.6);
+  const ny = clamp((y - headCenterY) / (faceRyPx * 1.25), -1.6, 1.6);
+  lx += ax * ay * ny * 3.2 * scale * depthX;
+  const ly = y - headPivotY - ay * scale * (11.2 * depthY + nx * nx * 2.4 * depthX + ax * nx * 2.8 * depthY);
   const cosR = Math.cos(totalHeadRot);
   const sinR = Math.sin(totalHeadRot);
-  out[outIdx] = deformedHeadX + lx * cosR - ly * sinR;
-  out[outIdx + 1] = deformedHeadY + lx * sinR + ly * cosR;
+  out[idx] = ctx.deformedHeadX + lx * cosR - ly * sinR;
+  out[idx + 1] = ctx.deformedHeadY + lx * sinR + ly * cosR;
 }

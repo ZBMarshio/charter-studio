@@ -102,6 +102,8 @@ export interface AvatarParams {
   headYaw: number;     // -1 (look screen-left) .. +1 (look screen-right)
   headPitch: number;   // -1 (look down) .. +1 (look up)
   headRoll: number;    // -1 (tilt left) .. +1 (tilt right)
+  headShiftX: number;  // -1 .. +1, screen-left to screen-right, independent of yaw
+  headShiftY: number;  // -1 .. +1, up to down, independent of pitch
   bodySway: number;    // -1 .. +1 subtle torso shift
   breath: number;      // 0 .. 1 breathing cycle (auto-animated when autoBreath enabled)
 
@@ -133,6 +135,8 @@ export const DEFAULT_AVATAR_PARAMS: AvatarParams = {
   headYaw: 0,
   headPitch: 0,
   headRoll: 0,
+  headShiftX: 0,
+  headShiftY: 0,
   bodySway: 0,
   breath: 0.5,
 
@@ -172,6 +176,8 @@ export const AVATAR_PARAM_SPECS: ParamSpec[] = [
   { key: 'headYaw', label: '转头左右 (Yaw)', group: 'pose', min: -1, max: 1, step: 0.01, defaultValue: 0 },
   { key: 'headPitch', label: '抬头低头 (Pitch)', group: 'pose', min: -1, max: 1, step: 0.01, defaultValue: 0 },
   { key: 'headRoll', label: '歪头角度 (Roll)', group: 'pose', min: -1, max: 1, step: 0.01, defaultValue: 0 },
+  { key: 'headShiftX', label: '头部左右平移', group: 'pose', min: -1, max: 1, step: 0.01, defaultValue: 0 },
+  { key: 'headShiftY', label: '头部上下平移', group: 'pose', min: -1, max: 1, step: 0.01, defaultValue: 0 },
   { key: 'bodySway', label: '身体轻晃', group: 'pose', min: -1, max: 1, step: 0.01, defaultValue: 0 },
   { key: 'breath', label: '呼吸起伏', group: 'pose', min: 0, max: 1, step: 0.01, defaultValue: 0.5 },
 

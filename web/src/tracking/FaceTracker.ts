@@ -268,6 +268,8 @@ export class FaceTracker implements WebcamTracker {
       roll: 0,
       jawOpen: 0,
       noseX: sample.pose.noseX,
+      templeSpan: sample.pose.templeSpan,
+      templeY: sample.pose.templeY,
       blinkL: sample.pose.blinkL !== undefined && sample.pose.blinkL < 0.42 ? sample.pose.blinkL : undefined,
       blinkR: sample.pose.blinkR !== undefined && sample.pose.blinkR < 0.42 ? sample.pose.blinkR : undefined,
       earL: sample.pose.earL !== undefined && sample.pose.earL > 0.08 ? sample.pose.earL : undefined,
@@ -278,6 +280,13 @@ export class FaceTracker implements WebcamTracker {
       mouthFrown: sample.pose.mouthFrown,
       mouthPucker: sample.pose.mouthPucker,
     };
+    // A partially visible face can acquire both temples after the first frame.
+    const baseline = this.calibration ?? capture.center;
+    if (sample.pose.templeSpan && !baseline.templeSpan) {
+      baseline.templeSpan = sample.pose.templeSpan;
+      baseline.templeY = sample.pose.templeY;
+      baseline.noseX = sample.pose.noseX;
+    }
     // Before manual calibration, gently self-heal open-eye baseline if initial frame caught a blink
     if (!this.calibration && capture.center) {
       if (
@@ -309,7 +318,7 @@ export class FaceTracker implements WebcamTracker {
     if (capture.ctx && (this.settings.showOverlay || this.settings.privacyMode)) {
       drawOverlay(capture.ctx, capture.video, this.settings, this.model?.contours, capture.points);
     }
-    const mapped = mapBlendshapes(sample, this.calibration ?? capture.center, this.settings);
+    const mapped = mapBlendshapes(sample, baseline, this.settings);
     const params = this.filter.filter(mapped, now, this.settings.smoothing);
     if (this.capture === capture && this.telemetry.status === 'running') {
       this.controller.setParams(params);

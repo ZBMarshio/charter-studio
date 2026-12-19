@@ -11,6 +11,8 @@ export interface FacePose {
   roll: number;
   jawOpen: number;
   noseX: number;
+  templeY?: number;
+  templeSpan?: number;
   blinkL?: number;
   blinkR?: number;
   earL?: number;
@@ -131,6 +133,9 @@ export function readFace(result: FaceLandmarkerResult, videoAspect = 0.75): Face
       pitch,
       roll,
       noseX: headAnchorX,
+      templeSpan: hasRealHeadSpan ? Math.abs(cheekL.x - cheekR.x) : undefined,
+      templeY: hasRealHeadSpan && Number.isFinite(cheekL.y + cheekR.y)
+        ? (cheekL.y + cheekR.y) * 0.5 * aspect : undefined,
       jawOpen: bs.jawOpen ?? 0,
       blinkL: bs.eyeBlinkLeft ?? 0,
       blinkR: bs.eyeBlinkRight ?? 0,
@@ -200,7 +205,16 @@ export function mapBlendshapes(
   const headYaw = clamp((yawDelta / 28) * headGain * mirrorSign, -1, 1);
   const headPitch = clamp((pitchDelta / 24) * headGain, -1, 1);
   const headRoll = clamp((rollDelta / 26) * headGain * mirrorSign, -1, 1);
-  const bodySway = clamp(headYaw * 0.34 + (cal.noseX - pose.noseX) * 2.2 * mirrorSign, -1, 1);
+  // Use the calibrated span so yaw foreshortening cannot amplify a lean.
+  // With no reliable temples, keep the legacy torso estimate only.
+  const dx = (cal.noseX - pose.noseX) * mirrorSign;
+  const span = pose.templeSpan && cal.templeSpan;
+  const headShiftX = span ? clamp(dx * 2.4 / span, -1, 1) : 0;
+  const headShiftY = span && pose.templeY !== undefined && cal.templeY !== undefined
+    ? clamp((pose.templeY - cal.templeY) * 2.4 / span, -1, 1) : 0;
+  // Do not compare a nose sample with a calibrated temple midpoint.
+  const bodySway = cal.templeSpan || pose.templeSpan
+    ? headShiftX * 0.64 : clamp(headYaw * 0.34 + dx * 2.2, -1, 1);
 
   // === UNIFIED 3D PERSPECTIVE STABILITY FACTORS ===
   // 1. Yaw near/far side weighting:
@@ -324,6 +338,8 @@ export function mapBlendshapes(
     headYaw,
     headPitch,
     headRoll,
+    headShiftX,
+    headShiftY,
     bodySway,
     eyeOpenL: mirrored ? rawOpenL : rawOpenR,
     eyeOpenR: mirrored ? rawOpenR : rawOpenL,
