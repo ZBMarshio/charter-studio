@@ -2,8 +2,8 @@ import type { FaceLandmarkerResult } from '@mediapipe/tasks-vision';
 import type { AvatarParams } from '../shared/types';
 import type { WebcamTrackerSettings } from '../shared/trackingTypes';
 
-// Keep breathing and tail physics under the stage's control.
-export type TrackedParams = Omit<AvatarParams, 'breath' | 'tailSwing'>;
+// Keep breathing and tail physics/curl under the stage's control.
+export type TrackedParams = Omit<AvatarParams, 'breath' | 'tailSwing' | 'tailTipCurl'>;
 
 export interface FacePose {
   yaw: number;

@@ -8,6 +8,8 @@ export interface DesktopWidgetState {
 
 export interface DesktopContextMenuPayload {
   trackingMode: string;
+  tailMode?: string;
+  tailTipCurl?: number;
   uiHidden: boolean;
   hudHidden: boolean;
   autoBreath: boolean;

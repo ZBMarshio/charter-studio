@@ -1,5 +1,5 @@
 import {
-  AVATAR_PARAM_SPECS, DEFAULT_AVATAR_PARAMS, DEFAULT_EXPRESSION_PRESETS,
+  AVATAR_PARAM_SPECS, DEFAULT_AVATAR_PARAMS, DEFAULT_EXPRESSION_PRESETS, TAIL_MOTION_MODES,
   type AvatarParams, type AvatarStageController, type ParamGroup,
   type StageBackgroundMode, type StageOptions, type TrackingMode,
 } from '../shared/types';
@@ -42,6 +42,7 @@ export class StudioPanel {
   private readonly params = new Map<keyof AvatarParams, ReturnType<typeof slider>>();
   private readonly optionViews: ((options: StageOptions) => void)[] = [];
   private readonly presets = new Map<string, HTMLButtonElement>();
+  private readonly curls = new Map<number, HTMLButtonElement>();
   private readonly events = new AbortController();
   private readonly unsubscribe: () => void;
   private tab: Tab = 'control';
@@ -205,11 +206,13 @@ export class StudioPanel {
       const summary = el('summary', 'sp-heading');
       summary.append(icon(group), title, icon('chevron'));
       const sliders = el('div', 'sp-rows');
+      if (group === 'extras') sliders.append(this.tailControls());
       for (const spec of AVATAR_PARAM_SPECS.filter(spec => spec.group === group)) {
         const control = slider(spec, value => {
-          this.stopPreset();
+          if (this.animation) this.stopPreset();
           const options = this.controller.getOptions();
-          if (options.trackingMode !== 'manual') this.controller.setOptions({ trackingMode: 'manual' });
+          const independent = spec.key === 'tailSwing' || spec.key === 'tailTipCurl' || spec.key === 'breath';
+          if (!independent && options.trackingMode !== 'manual') this.controller.setOptions({ trackingMode: 'manual' });
           if (spec.key === 'breath' && options.autoBreath) this.controller.setOptions({ autoBreath: false });
           this.controller.setParams({ [spec.key]: value });
         }, this.events.signal);
@@ -221,6 +224,32 @@ export class StudioPanel {
     }
     page.append(el('p', 'sp-note sp-tip', '双击参数名或数值，单独复位该项。'));
     return page;
+  }
+
+  private tailControls() {
+    const section = el('section', 'sp-tail');
+    const modes = el('div', 'sp-tail-row');
+    const actions = el('div', 'sp-tail-row sp-tail-actions');
+    for (const { id, label } of TAIL_MOTION_MODES) {
+      const chip = button('sp-chip', label);
+      this.onClick(chip, () => this.controller.setOptions({ tailMode: id }));
+      this.optionViews.push(options => pressed(chip, options.tailMode === id));
+      modes.append(chip);
+    }
+    for (const [tailTipCurl, label] of [[1, '尾尖卷起'], [0, '自然舒展']] as const) {
+      const chip = button('sp-chip', label);
+      this.onClick(chip, () => {
+        if (this.animation) this.stopPreset();
+        this.controller.setParams({ tailTipCurl });
+      });
+      this.curls.set(tailTipCurl, chip);
+      actions.append(chip);
+    }
+    const flick = button('sp-chip', '轻甩一下');
+    this.onClick(flick, () => this.controller.triggerTailFlick());
+    actions.append(flick);
+    section.append(el('strong', '', '猫尾动态'), modes, actions);
+    return section;
   }
 
   private stage() {
@@ -444,6 +473,7 @@ export class StudioPanel {
   private renderParams(params: AvatarParams, options: StageOptions) {
     if (this.panel.hidden || this.tab !== 'control') return;
     for (const [key, control] of this.params) control.sync(params[key]);
+    for (const [value, chip] of this.curls) pressed(chip, Math.abs(params.tailTipCurl - value) < 0.04);
     const current = this.applying ?? PRESETS.find(preset => AVATAR_PARAM_SPECS.every(({ key }) =>
       (key === 'breath' && options.autoBreath) || Math.abs(preset.params[key] - params[key]) < 0.005,
     ))?.id;

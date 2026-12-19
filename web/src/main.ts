@@ -8,6 +8,7 @@ import {
   type AvatarParams,
   type AvatarStageController,
   type StageBackgroundMode,
+  type TailMotionMode,
   type TrackingMode,
 } from './shared/types';
 import {
@@ -24,6 +25,7 @@ interface SavedPrefs {
   uiHidden?: boolean;
   hudHidden?: boolean;
   backgroundMode?: StageBackgroundMode;
+  tailMode?: TailMotionMode;
   cameraZoom?: number;
   cameraOffsetY?: number;
   skinId?: string;
@@ -505,6 +507,10 @@ async function bootstrap(): Promise<void> {
   if (initBg && validBgs.includes(initBg)) {
     stage.setOptions({ backgroundMode: initBg });
   }
+  const validTailModes: TailMotionMode[] = ['idle', 'manual', 'happy', 'impatient'];
+  if (savedPrefs.tailMode && validTailModes.includes(savedPrefs.tailMode)) {
+    stage.setOptions({ tailMode: savedPrefs.tailMode });
+  }
 
   const qCam = query.get('cam');
   const camPresets = stage.getCameraPresets();
@@ -588,6 +594,7 @@ async function bootstrap(): Promise<void> {
     syncDesktopSkin(wardrobe.skinId);
     syncDesktopFraming(options.cameraZoom, options.cameraOffsetY);
     const patch: Partial<SavedPrefs> = {
+      tailMode: options.tailMode,
       cameraZoom: options.cameraZoom,
       cameraOffsetY: options.cameraOffsetY,
       skinId: wardrobe.skinId,

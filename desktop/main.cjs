@@ -618,6 +618,56 @@ ipcMain.on('widget:popup-context-menu', (event, payload) => {
     });
   }
 
+  const activeTailMode = p.tailMode || 'idle';
+  const curTipCurl = typeof p.tailTipCurl === 'number' ? p.tailTipCurl : 1;
+  template.push({
+    label: '猫尾动态',
+    submenu: [
+      {
+        label: '慵懒待机（微晃）',
+        type: 'radio',
+        checked: activeTailMode === 'idle',
+        click: () => sendAction('tail-mode', 'idle'),
+      },
+      {
+        label: '纯手动定格',
+        type: 'radio',
+        checked: activeTailMode === 'manual',
+        click: () => sendAction('tail-mode', 'manual'),
+      },
+      {
+        label: '愉悦轻摇',
+        type: 'radio',
+        checked: activeTailMode === 'happy',
+        click: () => sendAction('tail-mode', 'happy'),
+      },
+      {
+        label: '不耐烦快甩',
+        type: 'radio',
+        checked: activeTailMode === 'impatient',
+        click: () => sendAction('tail-mode', 'impatient'),
+      },
+      { type: 'separator' },
+      {
+        label: '尾尖自然卷起（默认）',
+        type: 'radio',
+        checked: curTipCurl >= 0.5,
+        click: () => sendAction('tail-curl', 1),
+      },
+      {
+        label: '尾尖舒展下垂',
+        type: 'radio',
+        checked: curTipCurl < 0.5,
+        click: () => sendAction('tail-curl', 0),
+      },
+      { type: 'separator' },
+      {
+        label: '不耐烦轻甩一下',
+        click: () => sendAction('tail-flick'),
+      },
+    ],
+  });
+
   if (Array.isArray(p.cameraPresets) && p.cameraPresets.length > 0) {
     template.push({
       label: '展示比例',

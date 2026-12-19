@@ -637,3 +637,28 @@
 @media (prefers-reduced-motion: reduce) {
   .sp-panel *, .sp-panel *::after, .sp-expand { transition: none !important; }
 }
+
+.sp-tail {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border: 1px solid #e3e8f2;
+  border-radius: 12px;
+  background: #f7f8fc;
+  color: #1c2541;
+  font-size: 12px;
+}
+.sp-tail-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.sp-tail-row.sp-tail-actions { grid-template-columns: repeat(3, 1fr); }
+.sp-panel .sp-tail .sp-chip {
+  padding: 6px 3px;
+  border: 1px solid #e3e8f2;
+  background: #fff;
+}
+.sp-panel .sp-tail .sp-chip:hover { border-color: #6382d6; }
+.sp-panel .sp-tail .sp-chip[aria-pressed='true'] {
+  border-color: #6382d6;
+  background: #1c2541;
+  color: #fff;
+}

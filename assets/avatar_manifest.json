@@ -4,7 +4,13 @@
     "id": "star-cat-girl",
     "name": "星链雾蓝异瞳猫娘",
     "description": "雾蓝渐变长发、暖琥珀金×冰晶青蓝异色瞳、左耳银星耳环、右耳深蓝丝绒彩虹珠蝴蝶结。",
-    "sheets": []
+    "sheets": [
+      {
+        "id": "winter_coat_turnaround",
+        "name": "冬日毛领制服 · 三视图与细节设定集 (4K)",
+        "file": "/assets/sheets/winter_coat_sheet.png"
+      }
+    ]
   },
   "defaultSkinId": "default",
   "skins": [
@@ -19,6 +25,9 @@
         { "id": "half", "name": "半身展示", "zoom": 1.72, "offsetY": 385 },
         { "id": "face", "name": "脸部特写", "zoom": 2.35, "offsetY": 660 }
       ],
+      "tuning": {
+        "tailBellRange": [0.66, 0.78]
+      },
       "defaultOutfitId": "winter_coat",
       "outfits": [
         {
@@ -57,7 +66,8 @@
         "happyEyelidDropY": 64,
         "eyeGazeScale": 2.1,
         "blushOffsetY": 115,
-        "blushScale": 1.85
+        "blushScale": 1.85,
+        "tailBellRange": [0.46, 0.58]
       },
       "defaultOutfitId": "winter_coat_chibi",
       "outfits": [

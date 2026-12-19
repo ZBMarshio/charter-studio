@@ -125,7 +125,8 @@ export interface AvatarParams {
   earTwitchL: number;  // -1 .. +1 left cat ear angle offset
   earTwitchR: number;  // -1 .. +1 right cat ear angle offset
   earFlatten: number;  // 0 (perky) .. 1 (airplane ears / shy or annoyed)
-  tailSwing: number;   // -1 .. +1 manual tail swing bias
+  tailSwing: number;   // -1 .. +1 manual planar tail swing angle bias
+  tailTipCurl: number; // 0 (relaxed downward hang) .. 1 (natural J-curl / rest art)
 }
 
 export const DEFAULT_AVATAR_PARAMS: AvatarParams = {
@@ -152,6 +153,7 @@ export const DEFAULT_AVATAR_PARAMS: AvatarParams = {
   earTwitchR: 0,
   earFlatten: 0,
   tailSwing: 0,
+  tailTipCurl: 1,
 };
 
 export type ParamGroup = 'pose' | 'eyes' | 'mouth' | 'extras';
@@ -188,7 +190,8 @@ export const AVATAR_PARAM_SPECS: ParamSpec[] = [
   { key: 'earTwitchL', label: '左猫耳抖动', group: 'extras', min: -1, max: 1, step: 0.01, defaultValue: 0 },
   { key: 'earTwitchR', label: '右猫耳抖动', group: 'extras', min: -1, max: 1, step: 0.01, defaultValue: 0 },
   { key: 'earFlatten', label: '飞机耳压平', group: 'extras', min: 0, max: 1, step: 0.01, defaultValue: 0 },
-  { key: 'tailSwing', label: '铃铛猫尾摆动', group: 'extras', min: -1, max: 1, step: 0.01, defaultValue: 0 },
+  { key: 'tailSwing', label: '铃铛猫尾摆角', group: 'extras', min: -1, max: 1, step: 0.01, defaultValue: 0 },
+  { key: 'tailTipCurl', label: '尾尖卷曲弧度', group: 'extras', min: 0, max: 1, step: 0.01, defaultValue: 1 },
 ];
 
 export interface ExpressionPreset {
@@ -282,10 +285,19 @@ export const DEFAULT_EXPRESSION_PRESETS: ExpressionPreset[] = [
 
 export type TrackingMode = 'manual' | 'mouse' | 'webcam';
 export type StageBackgroundMode = 'studio' | 'dark' | 'greenscreen' | 'transparent';
+export type TailMotionMode = 'idle' | 'manual' | 'happy' | 'impatient';
+
+export const TAIL_MOTION_MODES: ReadonlyArray<{ id: TailMotionMode; label: string }> = [
+  { id: 'idle', label: '慵懒待机' },
+  { id: 'manual', label: '纯手动' },
+  { id: 'happy', label: '愉悦轻摇' },
+  { id: 'impatient', label: '不耐烦快甩' },
+];
 
 export interface StageOptions {
   trackingMode: TrackingMode;
   backgroundMode: StageBackgroundMode;
+  tailMode: TailMotionMode;
   autoBreath: boolean;
   autoBlink: boolean;
   physicsEnabled: boolean;
@@ -297,6 +309,7 @@ export interface StageOptions {
 export const DEFAULT_STAGE_OPTIONS: StageOptions = {
   trackingMode: 'manual',
   backgroundMode: 'studio',
+  tailMode: 'idle',
   autoBreath: true,
   autoBlink: true,
   physicsEnabled: true,
@@ -367,6 +380,8 @@ export interface SkinTuning {
   blushOffsetY?: number;
   /** Procedural cheek blush size multiplier */
   blushScale?: number;
+  /** Normalized tail arc-length interval [sMin, sMax] where rigid ornaments (e.g. 2K silver bell) resist bending distortion */
+  tailBellRange?: [number, number] | null;
 }
 
 export interface SkinManifestEntry {
@@ -427,4 +442,8 @@ export interface AvatarStageController {
   setAccessoryVisible(accessoryId: string, visible: boolean): void;
   setOverlayVisible(overlayId: string, visible: boolean): void;
   applyExpressionPreset(presetId: string): void;
+  /** Smoothly toggle tail tip between curled (1) and relaxed downward hang (0) */
+  flipTailTip(): void;
+  /** Trigger a one-shot realistic impatient cat whip-flick burst */
+  triggerTailFlick(): void;
 }

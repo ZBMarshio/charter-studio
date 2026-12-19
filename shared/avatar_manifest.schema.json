@@ -64,7 +64,13 @@
               "happyEyelidDropY": { "type": "number" },
               "eyeGazeScale": { "type": "number" },
               "blushOffsetY": { "type": "number" },
-              "blushScale": { "type": "number" }
+              "blushScale": { "type": "number" },
+              "tailBellRange": {
+                "type": ["array", "null"],
+                "items": { "type": "number" },
+                "minItems": 2,
+                "maxItems": 2
+              }
             }
           },
           "defaultOutfitId": { "type": "string" },

@@ -1,6 +1,8 @@
 import {
+  TAIL_MOTION_MODES,
   type AvatarStageController,
   type StageBackgroundMode,
+  type TailMotionMode,
   type TrackingMode,
 } from './shared/types';
 import type { CharterDesktopBridge, DesktopWidgetState, WidgetSizePreset } from './shared/desktopTypes';
@@ -74,6 +76,7 @@ export function mountStageContextMenu(deps: StageContextMenuDeps): { destroy(): 
 
   const render = () => {
     const opts = deps.controller.getOptions();
+    const params = deps.controller.getParams();
     const manifest = deps.controller.getManifest();
     const wardrobe = deps.controller.getWardrobeState();
     const skin = manifest?.skins.find((s) => s.id === wardrobe.skinId) ?? manifest?.skins[0];
@@ -156,6 +159,54 @@ export function mountStageContextMenu(deps: StageContextMenuDeps): { destroy(): 
     exprGrid.appendChild(resetBtn);
     exprSec.appendChild(exprGrid);
     menu.appendChild(exprSec);
+
+    // 2b. Flexible cat tail motion & tip curl orientation (menu-only, zero hotkeys)
+    const tailSec = makeSection('猫尾动态');
+    const tailModeRow = document.createElement('div');
+    tailModeRow.className = 'ctx-wrap-row';
+    for (const item of TAIL_MOTION_MODES) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ctx-chip';
+      btn.classList.toggle('active', opts.tailMode === item.id);
+      btn.textContent = item.label;
+      btn.onclick = () => {
+        deps.controller.setOptions({ tailMode: item.id });
+        render();
+      };
+      tailModeRow.appendChild(btn);
+    }
+
+    const tailCurlRow = document.createElement('div');
+    tailCurlRow.className = 'ctx-wrap-row';
+    const curlPresets: Array<[number, string, boolean]> = [
+      [1, '尾尖卷起', params.tailTipCurl >= 0.5],
+      [0, '自然舒展', params.tailTipCurl < 0.5],
+    ];
+    for (const [val, label, active] of curlPresets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ctx-chip';
+      btn.classList.toggle('active', active);
+      btn.textContent = label;
+      btn.onclick = () => {
+        deps.controller.setParams({ tailTipCurl: val });
+        render();
+      };
+      tailCurlRow.appendChild(btn);
+    }
+
+    const flickBtn = document.createElement('button');
+    flickBtn.type = 'button';
+    flickBtn.className = 'ctx-chip';
+    flickBtn.textContent = '轻甩一下';
+    flickBtn.onclick = () => {
+      deps.controller.triggerTailFlick();
+    };
+
+    tailCurlRow.appendChild(flickBtn);
+    tailSec.append(tailModeRow, tailCurlRow);
+    menu.appendChild(tailSec);
 
     // 3. Camera framing
     const camSec = makeSection('展示比例');
@@ -374,11 +425,14 @@ export function mountStageContextMenu(deps: StageContextMenuDeps): { destroy(): 
 
   const buildDesktopPayload = () => {
     const opts = deps.controller.getOptions();
+    const params = deps.controller.getParams();
     const manifest = deps.controller.getManifest();
     const wardrobe = deps.controller.getWardrobeState();
     const skin = manifest?.skins.find((s) => s.id === wardrobe.skinId) ?? manifest?.skins[0];
     return {
       trackingMode: opts.trackingMode,
+      tailMode: opts.tailMode,
+      tailTipCurl: params.tailTipCurl,
       uiHidden: deps.getUiHidden(),
       hudHidden: deps.getHudHidden(),
       autoBreath: opts.autoBreath,
@@ -438,6 +492,18 @@ export function mountStageContextMenu(deps: StageContextMenuDeps): { destroy(): 
             break;
           case 'reset':
             deps.controller.resetParams();
+            break;
+          case 'tail-mode':
+            deps.controller.setOptions({ tailMode: action.value as TailMotionMode });
+            break;
+          case 'tail-curl':
+            deps.controller.setParams({ tailTipCurl: Number(action.value) });
+            break;
+          case 'tail-flip':
+            deps.controller.flipTailTip();
+            break;
+          case 'tail-flick':
+            deps.controller.triggerTailFlick();
             break;
           case 'camera': {
             const cam = action.value as { zoom: number; offsetY: number };

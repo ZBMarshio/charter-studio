@@ -1,7 +1,12 @@
 /**
- * 1D & 4x4 Cubic Bezier Free-Form Deformation (FFD) + 2.5D Spherical Head Projection.
- * Adapted from the proven Live2D-style math in `nano-live2d-studio` and `iki` for
- * smooth non-rigid head turns, eyelid arches, and lip-corner bending.
+ * 1D & 4x4 Cubic Bezier Free-Form Deformation (FFD) + C2 Soft-Knee Pose Buffers +
+ * 2.5D Cylindrical/Spherical Dome Head Projection.
+ *
+ * Designed to eliminate single-illustration 2.5D side-turn artifacts:
+ * 1. C2-continuous soft-knee hydraulic yaw/pitch cushion prevents extreme-angle mesh tearing.
+ * 2. C-infinity smooth foreshortening eliminates the nose/mouth centerline crease at rawLx = 0.
+ * 3. Elliptic dome depth falloff + unified eye-socket foreshortening keep the far eye & lashes
+ *    strictly inside the anime 3/4 ogee cheek silhouette (temple indent + rounded cheek-apple).
  */
 
 export function clamp(v: number, min: number, max: number): number {
@@ -21,6 +26,49 @@ export function smoothstep01(t: number): number {
 export function smooth5(t: number): number {
   const c = clamp(t, 0, 1);
   return c * c * c * (c * (6 * c - 15) + 10);
+}
+
+/**
+ * C2-continuous odd soft-knee hydraulic cushion:
+ * - Exact 1:1 linear response in the sweet spot |x| <= knee (f'(k) = 1, f''(k) = 0).
+ * - Smooth tanh compression above knee, asymptotically bounded by +/-maxOut.
+ */
+export function softKneeSigned(x: number, knee = 0.52, maxOut = 0.82): number {
+  const abs = Math.abs(x);
+  if (abs <= knee) return x;
+  const span = Math.max(0.05, maxOut - knee);
+  return Math.sign(x) * (knee + span * Math.tanh((abs - knee) / span));
+}
+
+/**
+ * 2nd-order critically/near-critically damped spring buffer for organic pose transitions
+ * (smooth ease-in acceleration from rest + hydraulic deceleration cushion into side views).
+ */
+export class PoseSpringBuffer {
+  public value = 0;
+  public velocity = 0;
+
+  constructor(initial = 0) {
+    this.value = initial;
+  }
+
+  public reset(v = 0): void {
+    this.value = v;
+    this.velocity = 0;
+  }
+
+  public step(target: number, dtSec: number, freqHz: number, dampingRatio = 0.92): number {
+    const dt = clamp(dtSec, 0.001, 0.05);
+    const w = 2 * Math.PI * Math.max(0.2, freqHz);
+    const zeta = Math.max(0.35, dampingRatio);
+    const h = dt * 0.25;
+    for (let i = 0; i < 4; i++) {
+      const accel = -w * w * (this.value - target) - 2 * zeta * w * this.velocity;
+      this.velocity += accel * h;
+      this.value += this.velocity * h;
+    }
+    return this.value;
+  }
 }
 
 /** 1D cubic Bernstein polynomial evaluation */
@@ -45,8 +93,9 @@ export function createHeadWarpGrid(): HeadWarpGrid {
 }
 
 /**
- * Populates a 4x4 Cubic Bezier FFD displacement grid for `head_base` so turning/nodding
- * produces spherical cheek/jaw volume rather than flat 2D translation.
+ * Populates a 4x4 Cubic Bezier FFD displacement grid for `head_base` with an authentic
+ * anime 3/4 ogee silhouette (subtle far eye-socket indent + cute rounded cheek-apple support
+ * + gentle chin shift) so turning never produces a flat/sunken far cheek or eye overrun.
  */
 export function populateHeadWarp(
   grid: HeadWarpGrid,
@@ -56,15 +105,13 @@ export function populateHeadWarp(
   smileLift: number,
   scale: number
 ): void {
-  // Stronger spherical cheek/temple bulge with inward far-contour compression for real 2.5D head volume
-  const c = ax * 13.8 * scale;
-  const e = ax * 3.0 * scale;
-  const fL = Math.max(0, -ax) * 9.5 * scale; // far-left contour pulls inward smoothly when turning left
-  const fR = Math.max(0, ax) * 9.5 * scale;  // far-right contour pulls inward smoothly when turning right
-  const p = -ay * 6.4 * scale;
+  const c = ax * 13.2 * scale;
+  const e = ax * 3.4 * scale;
+  const fL = Math.max(0, -ax) * 7.2 * scale; // far-left contour sculpt when turning left
+  const fR = Math.max(0, ax) * 7.2 * scale;  // far-right contour sculpt when turning right
+  const p = -ay * 6.2 * scale;
   const d = ax * ay * scale;
   const jawDrop = mouthOpen * 4.5 * scale;
-  // Anatomical zygomaticus (cheek-apple) lift when smiling: raises under-eye skin & beauty mark naturally!
   const cheekUp = Math.max(0, smileLift) * 5.6 * scale;
   const cheekFull = Math.max(0, smileLift) * 1.8 * scale;
 
@@ -72,42 +119,44 @@ export function populateHeadWarp(
   const dy = grid.dy;
 
   // Row 0: crown / forehead
-  dx[0] = 0.42 * e + 0.52 * fL - 2.2 * d;
-  dx[1] = 0.48 * c - 1.2 * d;
-  dx[2] = 0.48 * c - 1.2 * d;
-  dx[3] = 0.42 * e - 0.52 * fR - 2.2 * d;
-  dy[0] = 0.25 * p + 2.4 * d;
+  dx[0] = 0.42 * e + 0.36 * fL - 2.0 * d;
+  dx[1] = 0.48 * c - 1.1 * d;
+  dx[2] = 0.48 * c - 1.1 * d;
+  dx[3] = 0.42 * e - 0.36 * fR - 2.0 * d;
+  dy[0] = 0.25 * p + 2.2 * d;
   dy[1] = 0.68 * p;
   dy[2] = 0.68 * p;
-  dy[3] = 0.25 * p - 2.4 * d;
+  dy[3] = 0.25 * p - 2.2 * d;
 
-  // Row 1: eyes / temples (peak 3D cylinder turn)
-  dx[4] = 0.58 * e + 0.92 * fL;
-  dx[5] = 1.16 * c;
-  dx[6] = 1.16 * c;
-  dx[7] = 0.58 * e - 0.92 * fR;
-  dy[4] = 0.35 * p + 3.4 * d - cheekUp * 0.25;
-  dy[5] = 0.96 * p + 0.9 * d - cheekUp * 0.35;
-  dy[6] = 0.96 * p - 0.9 * d - cheekUp * 0.35;
-  dy[7] = 0.35 * p - 3.4 * d - cheekUp * 0.25;
+  // Row 1: eye sockets / temples (gentle far-temple indent creates anime 3/4 upper-cheek curve)
+  dx[4] = 0.58 * e + 0.56 * fL;
+  dx[5] = 1.12 * c;
+  dx[6] = 1.12 * c;
+  dx[7] = 0.58 * e - 0.56 * fR;
+  dy[4] = 0.35 * p + 3.1 * d - cheekUp * 0.25;
+  dy[5] = 0.94 * p + 0.85 * d - cheekUp * 0.35;
+  dy[6] = 0.94 * p - 0.85 * d - cheekUp * 0.35;
+  dy[7] = 0.35 * p - 3.1 * d - cheekUp * 0.25;
 
-  // Row 2: cheeks / under-eye makeup & beauty mark (lifts & rounds softly on smile!)
-  dx[8] = 0.68 * e + 1.05 * fL + 1.5 * d - cheekFull;
-  dx[9] = 1.22 * c - cheekFull * 0.35;
-  dx[10] = 1.22 * c + cheekFull * 0.35;
-  dx[11] = 0.68 * e - 1.05 * fR + 1.5 * d + cheekFull;
-  dy[8] = 0.25 * p + 2.2 * d - cheekUp * 0.85;
-  dy[9] = 0.72 * p - cheekUp;
-  dy[10] = 0.72 * p - cheekUp;
-  dy[11] = 0.25 * p - 2.2 * d - cheekUp * 0.85;
+  // Row 2: cheek apples / beauty mark (stays softly rounded on far side — anime 3/4 mochi cheek!)
+  const farCheekLiftL = Math.max(0, -ax) * 1.6 * scale;
+  const farCheekLiftR = Math.max(0, ax) * 1.6 * scale;
+  dx[8] = 0.72 * e + 0.14 * fL + 1.3 * d - cheekFull;
+  dx[9] = 1.16 * c - cheekFull * 0.35;
+  dx[10] = 1.16 * c + cheekFull * 0.35;
+  dx[11] = 0.72 * e - 0.14 * fR + 1.3 * d + cheekFull;
+  dy[8] = 0.25 * p + 2.0 * d - cheekUp * 0.85 - farCheekLiftL;
+  dy[9] = 0.7 * p - cheekUp;
+  dy[10] = 0.7 * p - cheekUp;
+  dy[11] = 0.25 * p - 2.0 * d - cheekUp * 0.85 - farCheekLiftR;
 
-  // Row 3: jaw / chin (near jaw rounds gently, far jaw lifts subtly into a 3/4 anime cheek contour!)
-  const farJawLiftL = Math.max(0, -ax) * 3.8 * scale;
-  const farJawLiftR = Math.max(0, ax) * 3.8 * scale;
-  dx[12] = 0.28 * e + 0.58 * fL + 1.4 * d;
-  dx[13] = 0.55 * c + 1.0 * d;
-  dx[14] = 0.55 * c + 1.0 * d;
-  dx[15] = 0.28 * e - 0.58 * fR + 1.4 * d;
+  // Row 3: jaw / chin (chin apex shifts smoothly toward turn direction, far jaw tucks cleanly)
+  const farJawLiftL = Math.max(0, -ax) * 4.2 * scale;
+  const farJawLiftR = Math.max(0, ax) * 4.2 * scale;
+  dx[12] = 0.34 * e + 0.44 * fL + 1.3 * d;
+  dx[13] = 0.64 * c + 0.95 * d;
+  dx[14] = 0.64 * c + 0.95 * d;
+  dx[15] = 0.34 * e - 0.44 * fR + 1.3 * d;
   dy[12] = -farJawLiftL;
   dy[13] = jawDrop + 0.24 * p;
   dy[14] = jawDrop + 0.24 * p;
@@ -155,6 +204,32 @@ export function evalBezier4x4(
   out[1] = bv0 * r0y + bv1 * r1y + bv2 * r2y + bv3 * r3y;
 }
 
+/**
+ * Shared cylindrical horizontal foreshortening for all layers of an eye socket
+ * (eye_white, stencil mask contour, iris, eyelids, and eyebrow) anchored around a single
+ * anatomical socket center so lashes, sclera, and iris never drift apart on 3/4 turns.
+ *
+ * Models cos(phi0 + theta)/cos(phi0): near eye opens subtly (+2%), far eye narrows smoothly
+ * (~30% at full cushioned turn) with progressive outer-corner wrap away from the cheek edge.
+ */
+export function projectEyeTurnX(
+  rx: number,
+  socketCenterX: number,
+  socketHalfWidth: number,
+  side: -1 | 1,
+  ax: number
+): number {
+  const dx = rx - socketCenterX;
+  const halfW = Math.max(22, socketHalfWidth);
+  const turn = ax * side; // > 0 on far turning side, < 0 on near side
+  const baseScale = 1 - 0.19 * turn - 0.19 * turn * Math.tanh(2.2 * turn);
+  const farTurn = Math.max(0, turn);
+  const localU = clamp(dx / halfW, -1.45, 1.45);
+  // Subtle quadratic outer-corner wrap on the far eye (strictly monotonic: d(x')/d(rx) > 0.55)
+  const outerPull = 0.048 * farTurn * halfW * localU * localU * side;
+  return socketCenterX + dx * baseScale - outerPull;
+}
+
 export interface HeadProjectionCtx {
   headPivotX: number;
   headPivotY: number;
@@ -170,8 +245,10 @@ export interface HeadProjectionCtx {
 }
 
 /**
- * 2.5D spherical head projection with asymmetric far/near foreshortening and
- * bilinear 4-corner coupling so diagonal head turns never shear flatly.
+ * 2.5D spherical/cylindrical head projection with:
+ * - C-infinity smooth asymmetric foreshortening (zero slope crease at rawLx = 0).
+ * - 3D elliptic facial dome depth falloff (center nose/lips/inner-eyes protrude most,
+ *   outer temple features curve back toward the skull horizon so far eyes never poke outside cheeks).
  */
 export function projectHeadPoint(
   x: number,
@@ -202,20 +279,30 @@ export function projectHeadPoint(
   const absAx = Math.abs(ax);
   const diag = ax * ay;
 
-  // Asymmetric spherical foreshortening: far side compresses 1.45x, near side 0.55x
-  const asymScale =
-    rawLx * ax > 0
-      ? 1 - absAx * foreshorten * 1.45
-      : 1 - absAx * foreshorten * 0.55;
+  const rxNorm = Math.max(70, faceRxPx);
+  const ux = clamp(rawLx / rxNorm, -1.35, 1.35);
 
-  let lx = rawLx * asymScale + ax * 14.2 * scale * depthX;
+  // C-infinity smooth near/far foreshortening across the facial centerline (ux = 0)
+  const sideCurve = Math.tanh(ux * 2.15) * ax; // > 0 on far side, < 0 on near side
+  const asymScale = 1 - absAx * foreshorten * 0.92 - sideCurve * foreshorten * 0.62;
+
+  // Elliptic 3D facial dome: high-depth foreground features (eyes/mouth/brows, depthX > 0.36)
+  // taper smoothly in Z toward the outer temples so far features wrap inside the cheek horizon.
+  // Squared positive sideCurve ensures C1 continuity (zero derivative jump) across ux = 0!
+  const surfaceBlend = clamp((depthX - 0.36) / 0.46, 0, 1);
+  const posSide = Math.max(0, sideCurve);
+  const farHorizonTuck = posSide * posSide * 0.28 * surfaceBlend;
+  const domeZ = 1 - 0.44 * Math.min(1.25, ux * ux) * surfaceBlend - farHorizonTuck;
+  const effDepthX = depthX > 0 ? depthX * Math.max(0.32, domeZ) : depthX;
+
+  let lx = rawLx * asymScale + ax * 14.2 * scale * effDepthX;
   let ly = y - headPivotY - ay * 11.2 * scale * depthY;
 
   // Spherical cheek curvature + diagonal coupling
   const nx = clamp(rawLx / Math.max(80, faceRxPx * 1.25), -1.6, 1.6);
   const ny = clamp(rawLy / Math.max(80, faceRyPx * 1.25), -1.6, 1.6);
-  lx += diag * ny * 3.4 * scale * depthX;
-  ly += -nx * nx * ay * 2.6 * scale * depthX - diag * nx * 3.0 * scale * depthY;
+  lx += diag * ny * 3.2 * scale * effDepthX;
+  ly += -nx * nx * ay * 2.4 * scale * effDepthX - diag * nx * 2.8 * scale * depthY;
 
   const cosR = Math.cos(totalHeadRot);
   const sinR = Math.sin(totalHeadRot);
