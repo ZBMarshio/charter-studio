@@ -1,4 +1,6 @@
 const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, screen, session } = require('electron');
+const { execFile } = require('node:child_process');
+const crypto = require('node:crypto');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,6 +13,20 @@ const TRAY_ICON_PATH = path.join(ASSETS_DIR, 'charter_studio.png');
 const IS_DEV = process.argv.includes('--dev');
 const DEFAULT_PORT = 17321;
 const PANEL_EXTRA_WIDTH = 352;
+const TOPMOST_LEVEL = 'screen-saver';
+const TOPMOST_WATCHDOG_MS = 1200;
+const TRAY_MENU_SAFETY_MS = 25000;
+const HANDOFF_TIMEOUT_MS = 20000;
+
+function getCliArgValue(prefix) {
+  const found = process.argv.find((arg) => typeof arg === 'string' && arg.startsWith(prefix));
+  return found ? found.slice(prefix.length) : '';
+}
+
+const REPLACE_PORT = Number.parseInt(getCliArgValue('--replace-port='), 10) || 0;
+const REPLACE_TOKEN = getCliArgValue('--replace-token=');
+const REPLACE_ORIGIN_PORT = Number.parseInt(getCliArgValue('--replace-origin-port='), 10) || 0;
+const IS_REPLACEMENT = REPLACE_PORT > 0 && REPLACE_TOKEN.length > 0;
 
 // Per-skin + per-framing widget window sizes (all exact multiples of 4 DIPs for 175% DPI stability).
 // Default 2K teen uses slender 2:3 framing; Chibi uses wider square / 3:4 framing so big ears & bow never clip!
@@ -70,6 +86,7 @@ const MIME_TYPES = {
 let mainWin = null;
 let tray = null;
 let staticServer = null;
+let staticServerPort = 0;
 
 let alwaysOnTop = true;
 let activeSkinId = 'default';
@@ -86,6 +103,360 @@ let globalCursorTimer = null;
 let globalCursorEnabled = false;
 let lastCursorSampleKey = '';
 let cursorInZone = false;
+
+let contextMenuOpen = false;
+let trayMenuOpen = false;
+let trayMenuRebuildPending = false;
+let activeTrayMenu = null;
+let trayMenuSafetyTimer = null;
+let topmostWatchdogTimer = null;
+let topmostReassertTimers = [];
+let displayListenersAttached = false;
+let elevationState = process.platform === 'win32' ? 'unknown' : 'standard';
+let relaunchingElevated = false;
+let handoffServer = null;
+let handoffTimeoutTimer = null;
+let runtimeCleanedUp = false;
+
+function quotePsSingle(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+function clearTrayMenuSafetyTimer() {
+  if (trayMenuSafetyTimer) {
+    clearTimeout(trayMenuSafetyTimer);
+    trayMenuSafetyTimer = null;
+  }
+}
+
+function markTrayMenuClosed() {
+  clearTrayMenuSafetyTimer();
+  if (!trayMenuOpen) return;
+  trayMenuOpen = false;
+  if (trayMenuRebuildPending) {
+    trayMenuRebuildPending = false;
+    buildTrayMenu();
+  }
+  scheduleTopmostReassert([80]);
+}
+
+function closeHandoffServer(expectedServer = null) {
+  if (expectedServer && handoffServer !== expectedServer) return;
+  if (handoffTimeoutTimer) {
+    clearTimeout(handoffTimeoutTimer);
+    handoffTimeoutTimer = null;
+  }
+  if (handoffServer) {
+    const target = handoffServer;
+    handoffServer = null;
+    try {
+      target.close();
+    } catch {
+      // ignore close errors during shutdown
+    }
+  }
+  relaunchingElevated = false;
+}
+
+function detectElevation() {
+  if (process.platform !== 'win32') return;
+  const psCheck =
+    '([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)';
+  execFile(
+    'powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCheck],
+    { windowsHide: true, timeout: 4000 },
+    (err, stdout) => {
+      if (err) return;
+      const out = String(stdout || '').trim().toLowerCase();
+      let next = 'unknown';
+      if (out === 'true') next = 'elevated';
+      else if (out === 'false') next = 'standard';
+      if (next !== elevationState) {
+        elevationState = next;
+        buildTrayMenu();
+      }
+    }
+  );
+}
+
+function timingSafeTokenEquals(a, b) {
+  const bufA = Buffer.from(String(a || ''), 'utf8');
+  const bufB = Buffer.from(String(b || ''), 'utf8');
+  if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function relaunchAsAdmin() {
+  if (process.platform !== 'win32' || elevationState !== 'standard' || relaunchingElevated) return;
+  relaunchingElevated = true;
+
+  const token = crypto.randomBytes(16).toString('hex');
+  const originPort = !IS_DEV ? staticServerPort : 0;
+  let prepared = false;
+  let committed = false;
+
+  const rollbackPreparedParent = async () => {
+    if (!prepared || committed) return;
+    prepared = false;
+    const regained = app.requestSingleInstanceLock();
+    if (!regained) {
+      cleanupRuntime();
+      app.quit();
+      return;
+    }
+    if (!IS_DEV && !staticServer && originPort > 0) {
+      try {
+        const restarted = await startStaticServer({
+          preferredPort: originPort,
+          defaultPortRetries: 10,
+          requirePreferredPort: false,
+        });
+        staticServer = restarted.server;
+        staticServerPort = restarted.port;
+      } catch {
+        // existing loaded page continues functioning even if static restart fails
+      }
+    }
+  };
+
+  const server = http.createServer((req, res) => {
+    const validToken = timingSafeTokenEquals(req.headers['x-handoff-token'], token);
+    if (req.method === 'POST' && req.url === '/prepare' && validToken && !prepared) {
+      prepared = true;
+      if (staticServer) {
+        const prevStatic = staticServer;
+        staticServer = null;
+        try {
+          prevStatic.close();
+          if (typeof prevStatic.closeAllConnections === 'function') {
+            prevStatic.closeAllConnections();
+          }
+        } catch {
+          // ignore close errors during handoff
+        }
+      }
+      app.releaseSingleInstanceLock();
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('PREPARED');
+      return;
+    }
+
+    if (req.method === 'POST' && req.url === '/commit' && validToken && prepared) {
+      committed = true;
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('COMMITTED');
+      closeHandoffServer(server);
+      setImmediate(() => app.quit());
+      return;
+    }
+
+    if (req.method === 'POST' && req.url === '/rollback' && validToken) {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('ROLLED_BACK');
+      closeHandoffServer(server);
+      void rollbackPreparedParent();
+      return;
+    }
+
+    res.writeHead(403);
+    res.end('Forbidden');
+  });
+
+  handoffServer = server;
+  server.on('error', () => {
+    closeHandoffServer(server);
+    void rollbackPreparedParent();
+  });
+
+  server.listen(0, '127.0.0.1', () => {
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') {
+      closeHandoffServer(server);
+      return;
+    }
+
+    handoffTimeoutTimer = setTimeout(() => {
+      closeHandoffServer(server);
+      void rollbackPreparedParent();
+    }, HANDOFF_TIMEOUT_MS);
+
+    const launchArgs = [
+      __dirname,
+      ...(IS_DEV ? ['--dev'] : []),
+      `--replace-port=${addr.port}`,
+      `--replace-token=${token}`,
+      ...(originPort > 0 ? [`--replace-origin-port=${originPort}`] : []),
+    ];
+    const argString = launchArgs.map((arg) => `"${String(arg).replace(/"/g, '\\"')}"`).join(' ');
+    const psCommand = [
+      '$ErrorActionPreference = "Stop"',
+      `Start-Process -FilePath ${quotePsSingle(process.execPath)} -ArgumentList ${quotePsSingle(argString)} -WorkingDirectory ${quotePsSingle(ROOT_DIR)} -Verb RunAs`,
+    ].join('; ');
+
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', psCommand],
+      { windowsHide: true },
+      (err) => {
+        if (err) {
+          // User cancelled UAC or spawn failed — parent kept its lock and stays alive.
+          closeHandoffServer(server);
+        }
+      }
+    );
+  });
+}
+
+function postParentHandoff(port, token, endpoint) {
+  return new Promise((resolve) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port,
+        path: endpoint,
+        method: 'POST',
+        headers: { 'x-handoff-token': token },
+        timeout: 4000,
+      },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode === 200);
+      }
+    );
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+    req.end();
+  });
+}
+
+async function acquireSingleInstanceLockWithRetry(attempts = 40, delayMs = 50) {
+  for (let i = 0; i < attempts; i += 1) {
+    if (app.requestSingleInstanceLock()) return true;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  return false;
+}
+
+function clearTopmostReassertTimers() {
+  for (const t of topmostReassertTimers) clearTimeout(t);
+  topmostReassertTimers = [];
+}
+
+function stopTopmostWatchdog() {
+  if (topmostWatchdogTimer) {
+    clearInterval(topmostWatchdogTimer);
+    topmostWatchdogTimer = null;
+  }
+  clearTopmostReassertTimers();
+}
+
+function applyTopmostNative(win, enabled) {
+  if (!win || win.isDestroyed()) return;
+  if (enabled) {
+    if (process.platform === 'darwin') {
+      win.setAlwaysOnTop(true, TOPMOST_LEVEL, 1);
+      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+    } else {
+      win.setAlwaysOnTop(true, TOPMOST_LEVEL);
+    }
+  } else {
+    win.setAlwaysOnTop(false);
+    if (process.platform === 'darwin') {
+      win.setVisibleOnAllWorkspaces(false);
+    }
+  }
+}
+
+function assertAlwaysOnTop({ allowWhenFocused = false } = {}) {
+  if (!alwaysOnTop || !mainWin || mainWin.isDestroyed()) return;
+  if (!mainWin.isVisible() || mainWin.isMinimized()) return;
+  if (dragging || contextMenuOpen || trayMenuOpen) return;
+  if (!allowWhenFocused && mainWin.isFocused()) return;
+
+  applyTopmostNative(mainWin, true);
+  mainWin.moveTop();
+}
+
+function showMainWindowInactive() {
+  if (!mainWin || mainWin.isDestroyed()) return;
+  mainWin.showInactive();
+  assertAlwaysOnTop({ allowWhenFocused: true });
+}
+
+function scheduleTopmostReassert(delays = [80, 320]) {
+  if (!alwaysOnTop || !mainWin || mainWin.isDestroyed()) return;
+  clearTopmostReassertTimers();
+  for (const ms of delays) {
+    const timer = setTimeout(() => {
+      topmostReassertTimers = topmostReassertTimers.filter((item) => item !== timer);
+      assertAlwaysOnTop();
+    }, ms);
+    topmostReassertTimers.push(timer);
+  }
+}
+
+function syncTopmostWatchdog() {
+  stopTopmostWatchdog();
+  if (!alwaysOnTop) return;
+  topmostWatchdogTimer = setInterval(() => {
+    assertAlwaysOnTop();
+  }, TOPMOST_WATCHDOG_MS);
+}
+
+function setAlwaysOnTopEnabled(flag) {
+  alwaysOnTop = Boolean(flag);
+  if (mainWin && !mainWin.isDestroyed()) {
+    applyTopmostNative(mainWin, alwaysOnTop);
+    if (alwaysOnTop && mainWin.isVisible() && !mainWin.isMinimized() && !dragging && !contextMenuOpen && !trayMenuOpen) {
+      mainWin.moveTop();
+    }
+  }
+  syncTopmostWatchdog();
+  buildTrayMenu();
+  return alwaysOnTop;
+}
+
+const onDisplayGeometryChanged = () => {
+  scheduleTopmostReassert([120, 450]);
+};
+
+function attachDisplayTopmostListeners() {
+  if (displayListenersAttached) return;
+  displayListenersAttached = true;
+  screen.on('display-metrics-changed', onDisplayGeometryChanged);
+  screen.on('display-added', onDisplayGeometryChanged);
+  screen.on('display-removed', onDisplayGeometryChanged);
+}
+
+function detachDisplayTopmostListeners() {
+  if (!displayListenersAttached) return;
+  displayListenersAttached = false;
+  screen.removeListener('display-metrics-changed', onDisplayGeometryChanged);
+  screen.removeListener('display-added', onDisplayGeometryChanged);
+  screen.removeListener('display-removed', onDisplayGeometryChanged);
+}
+
+function cleanupRuntime() {
+  if (runtimeCleanedUp) return;
+  runtimeCleanedUp = true;
+  setGlobalCursorTracking(false);
+  stopTopmostWatchdog();
+  clearTrayMenuSafetyTimer();
+  detachDisplayTopmostListeners();
+  closeHandoffServer();
+  if (staticServer) {
+    try {
+      staticServer.close();
+    } catch {
+      // ignore close errors during shutdown
+    }
+    staticServer = null;
+  }
+}
 
 function emitGlobalCursor(force = false) {
   if (!globalCursorEnabled || dragging || !mainWin || mainWin.isDestroyed() || !mainWin.isVisible()) {
@@ -154,8 +525,14 @@ function setGlobalCursorTracking(enabled) {
   }
 }
 
-function startStaticServer() {
+function startStaticServer({
+  preferredPort = DEFAULT_PORT,
+  defaultPortRetries = 0,
+  requirePreferredPort = false,
+} = {}) {
   return new Promise((resolve, reject) => {
+    const targetPort = Number(preferredPort) > 0 ? Number(preferredPort) : DEFAULT_PORT;
+    let remainingRetries = Math.max(0, Number(defaultPortRetries) || 0);
     const server = http.createServer((req, res) => {
       const rawPath = (req.url || '/').split('?')[0];
       let decoded = '/';
@@ -204,19 +581,29 @@ function startStaticServer() {
 
     server.on('error', (err) => {
       if (err && err.code === 'EADDRINUSE') {
-        server.listen(0, '127.0.0.1', () => {
-          const addr = server.address();
-          resolve({ server, port: addr.port });
-        });
+        if (remainingRetries > 0) {
+          remainingRetries -= 1;
+          setTimeout(() => {
+            server.listen(targetPort, '127.0.0.1');
+          }, 50);
+          return;
+        }
+        if (requirePreferredPort) {
+          reject(err);
+          return;
+        }
+        server.listen(0, '127.0.0.1');
       } else {
         reject(err);
       }
     });
 
-    server.listen(DEFAULT_PORT, '127.0.0.1', () => {
+    server.on('listening', () => {
       const addr = server.address();
       resolve({ server, port: addr.port });
     });
+
+    server.listen(targetPort, '127.0.0.1');
   });
 }
 
@@ -317,6 +704,10 @@ function applySkinId(skinId) {
 
 function buildTrayMenu() {
   if (!tray) return;
+  if (trayMenuOpen) {
+    trayMenuRebuildPending = true;
+    return;
+  }
   const menu = Menu.buildFromTemplate([
     {
       label: 'Charter Studio',
@@ -328,7 +719,7 @@ function buildTrayMenu() {
       click: () => {
         if (!mainWin) return;
         if (mainWin.isVisible()) mainWin.hide();
-        else mainWin.show();
+        else showMainWindowInactive();
       },
     },
     {
@@ -349,10 +740,25 @@ function buildTrayMenu() {
       type: 'checkbox',
       checked: alwaysOnTop,
       click: (item) => {
-        alwaysOnTop = item.checked;
-        mainWin?.setAlwaysOnTop(alwaysOnTop, 'floating');
+        setAlwaysOnTopEnabled(item.checked);
       },
     },
+    ...(process.platform === 'win32' && elevationState === 'elevated'
+      ? [
+          {
+            label: '✓ 当前为管理员权限',
+            enabled: false,
+          },
+        ]
+      : []),
+    ...(process.platform === 'win32' && elevationState === 'standard'
+      ? [
+          {
+            label: '以管理员身份重启（适配高权限窗口）',
+            click: () => relaunchAsAdmin(),
+          },
+        ]
+      : []),
     {
       label: '挂件尺寸',
       submenu: (() => {
@@ -392,8 +798,9 @@ function buildTrayMenu() {
       label: '重置位置到右下角',
       click: () => {
         if (mainWin) {
-          mainWin.show();
           positionBottomRight(mainWin);
+          if (!mainWin.isVisible()) showMainWindowInactive();
+          else assertAlwaysOnTop({ allowWhenFocused: true });
         }
       },
     },
@@ -403,6 +810,26 @@ function buildTrayMenu() {
       click: () => app.quit(),
     },
   ]);
+  activeTrayMenu = menu;
+  menu.on('menu-will-show', () => {
+    if (menu !== activeTrayMenu) return;
+    trayMenuOpen = true;
+    clearTrayMenuSafetyTimer();
+    trayMenuSafetyTimer = setTimeout(() => {
+      if (tray && typeof tray.closeContextMenu === 'function') {
+        try {
+          tray.closeContextMenu();
+        } catch {
+          // ignore if menu is already closed
+        }
+      }
+      markTrayMenuClosed();
+    }, TRAY_MENU_SAFETY_MS);
+  });
+  menu.on('menu-will-close', () => {
+    if (menu !== activeTrayMenu) return;
+    markTrayMenuClosed();
+  });
   tray.setContextMenu(menu);
 }
 
@@ -414,6 +841,7 @@ function createTray() {
   tray = new Tray(icon);
   tray.setToolTip('Charter Studio');
   tray.on('click', () => {
+    markTrayMenuClosed();
     if (!mainWin) return;
     if (mainWin.isVisible()) mainWin.focus();
     else mainWin.show();
@@ -421,14 +849,23 @@ function createTray() {
   buildTrayMenu();
 }
 
-async function createWindow() {
+async function createWindow({
+  preferredPort = DEFAULT_PORT,
+  defaultPortRetries = 0,
+  requirePreferredPort = false,
+} = {}) {
   let targetUrl = 'http://localhost:5173/?widget=1';
   if (!IS_DEV) {
     if (!fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
       throw new Error('web/dist 尚未构建，请先运行 npm --prefix web run build');
     }
-    const started = await startStaticServer();
+    const started = await startStaticServer({
+      preferredPort,
+      defaultPortRetries,
+      requirePreferredPort,
+    });
     staticServer = started.server;
+    staticServerPort = started.port;
     targetUrl = `http://127.0.0.1:${started.port}/?widget=1`;
   }
 
@@ -471,15 +908,30 @@ async function createWindow() {
   });
 
   positionBottomRight(mainWin);
-  mainWin.setAlwaysOnTop(true, 'floating');
+  setAlwaysOnTopEnabled(alwaysOnTop);
   mainWin.setIgnoreMouseEvents(true, { forward: true });
 
+  mainWin.on('focus', () => {
+    markTrayMenuClosed();
+  });
+  mainWin.on('blur', () => {
+    scheduleTopmostReassert([80, 320]);
+  });
+  mainWin.on('show', () => {
+    assertAlwaysOnTop({ allowWhenFocused: true });
+  });
+  mainWin.on('restore', () => {
+    assertAlwaysOnTop({ allowWhenFocused: true });
+  });
+  attachDisplayTopmostListeners();
+
   mainWin.once('ready-to-show', () => {
-    mainWin?.show();
+    showMainWindowInactive();
   });
 
   await mainWin.loadURL(targetUrl);
   createTray();
+  detectElevation();
 }
 
 ipcMain.on('widget:set-ignore-mouse', (_event, ignore) => {
@@ -513,6 +965,7 @@ ipcMain.on('widget:drag-move', () => {
 ipcMain.on('widget:drag-end', () => {
   dragging = false;
   if (globalCursorEnabled) emitGlobalCursor(true);
+  assertAlwaysOnTop({ allowWhenFocused: true });
 });
 
 ipcMain.on('widget:set-global-cursor-tracking', (_event, enabled) => {
@@ -529,12 +982,7 @@ ipcMain.handle('widget:get-state', () => ({
 }));
 
 ipcMain.handle('widget:set-always-on-top', (_event, flag) => {
-  alwaysOnTop = Boolean(flag);
-  if (mainWin && !mainWin.isDestroyed()) {
-    mainWin.setAlwaysOnTop(alwaysOnTop, 'floating');
-  }
-  buildTrayMenu();
-  return alwaysOnTop;
+  return setAlwaysOnTopEnabled(flag);
 });
 
 ipcMain.handle('widget:set-size-preset', (_event, preset) => {
@@ -802,11 +1250,17 @@ ipcMain.on('widget:popup-context-menu', (event, payload) => {
       type: 'checkbox',
       checked: alwaysOnTop,
       click: (item) => {
-        alwaysOnTop = item.checked;
-        mainWin?.setAlwaysOnTop(alwaysOnTop, 'floating');
-        buildTrayMenu();
+        setAlwaysOnTopEnabled(item.checked);
       },
     },
+    ...(process.platform === 'win32' && elevationState === 'standard'
+      ? [
+          {
+            label: '以管理员身份重启（适配高权限窗口）',
+            click: () => relaunchAsAdmin(),
+          },
+        ]
+      : []),
     {
       label: '重置位置到右下角',
       click: () => positionBottomRight(mainWin),
@@ -823,27 +1277,84 @@ ipcMain.on('widget:popup-context-menu', (event, payload) => {
   );
 
   const menu = Menu.buildFromTemplate(template);
-  menu.popup({ window: BrowserWindow.fromWebContents(event.sender) || mainWin });
+  contextMenuOpen = true;
+  menu.popup({
+    window: BrowserWindow.fromWebContents(event.sender) || mainWin,
+    callback: () => {
+      contextMenuOpen = false;
+      scheduleTopmostReassert([80]);
+    },
+  });
 });
 
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
-} else {
+function attachAppLifecycleHandlers() {
   app.on('second-instance', () => {
-    if (mainWin) {
+    if (mainWin && !mainWin.isDestroyed()) {
       if (!mainWin.isVisible()) mainWin.show();
       mainWin.focus();
     }
   });
 
-  app.whenReady().then(() => {
-    void createWindow();
+  app.on('before-quit', () => {
+    cleanupRuntime();
   });
 
   app.on('window-all-closed', () => {
-    setGlobalCursorTracking(false);
-    staticServer?.close();
+    cleanupRuntime();
     app.quit();
   });
+}
+
+if (IS_REPLACEMENT) {
+  app.on('before-quit', () => {
+    cleanupRuntime();
+  });
+
+  app.whenReady().then(async () => {
+    let prepared = false;
+    try {
+      if (!IS_DEV && !fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
+        cleanupRuntime();
+        app.quit();
+        return;
+      }
+      prepared = await postParentHandoff(REPLACE_PORT, REPLACE_TOKEN, '/prepare');
+      if (!prepared) {
+        cleanupRuntime();
+        app.quit();
+        return;
+      }
+      const locked = await acquireSingleInstanceLockWithRetry();
+      if (!locked) {
+        await postParentHandoff(REPLACE_PORT, REPLACE_TOKEN, '/rollback');
+        cleanupRuntime();
+        app.quit();
+        return;
+      }
+      attachAppLifecycleHandlers();
+      await createWindow({
+        preferredPort: REPLACE_ORIGIN_PORT > 0 ? REPLACE_ORIGIN_PORT : DEFAULT_PORT,
+        defaultPortRetries: 30,
+        requirePreferredPort: REPLACE_ORIGIN_PORT > 0,
+      });
+      await postParentHandoff(REPLACE_PORT, REPLACE_TOKEN, '/commit');
+    } catch {
+      cleanupRuntime();
+      app.releaseSingleInstanceLock();
+      if (prepared) {
+        await postParentHandoff(REPLACE_PORT, REPLACE_TOKEN, '/rollback');
+      }
+      app.quit();
+    }
+  });
+} else {
+  const gotLock = app.requestSingleInstanceLock();
+  if (!gotLock) {
+    app.quit();
+  } else {
+    attachAppLifecycleHandlers();
+    app.whenReady().then(() => {
+      void createWindow();
+    });
+  }
 }

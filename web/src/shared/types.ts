@@ -301,6 +301,7 @@ export const TAIL_MOTION_MODES: ReadonlyArray<{ id: TailMotionMode; label: strin
 ];
 
 export interface StageOptions {
+  headPoseCalibrationEnabled: boolean;
   trackingMode: TrackingMode;
   backgroundMode: StageBackgroundMode;
   tailMode: TailMotionMode;
@@ -313,6 +314,7 @@ export interface StageOptions {
 }
 
 export const DEFAULT_STAGE_OPTIONS: StageOptions = {
+  headPoseCalibrationEnabled: true,
   trackingMode: 'manual',
   backgroundMode: 'studio',
   tailMode: 'idle',
@@ -391,6 +393,7 @@ export interface SkinTuning {
 }
 
 export interface SkinManifestEntry {
+  headPoseUrl?: string;
   id: string;
   name: string;
   badge?: string;

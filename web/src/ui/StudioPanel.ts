@@ -24,6 +24,7 @@ const BACKGROUNDS: [StageBackgroundMode, string][] = [
   ['studio', '画室白'], ['dark', '深暮暗夜'], ['greenscreen', 'OBS 绿幕'], ['transparent', '透明棋盘'],
 ];
 const SWITCHES = [
+  ['headPoseCalibrationEnabled', '头部转向校正'],
   ['autoBreath', '自然呼吸'], ['autoBlink', '自动眨眼'], ['physicsEnabled', '二阶弹簧物理'],
 ] as const;
 const PRESETS = DEFAULT_EXPRESSION_PRESETS.map(preset => ({

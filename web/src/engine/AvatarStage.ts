@@ -38,6 +38,9 @@ import {
   populateHeadWarp,
   createEyeSocket,
   projectEyePoint,
+  scleraY,
+  scleraSmileLift,
+  eyelidY,
   sampleHeadTurn,
   projectHeadPoint,
   smooth5,
@@ -51,6 +54,8 @@ import { HeadMotion, aimAtPointer } from './HeadMotion';
 import { PointerFollowFilter } from './PointerFollow';
 import { computeMouthBlend, type MouthLayerId } from './MouthBlend';
 import { SoftMesh } from './SoftMesh';
+import { FringeGate, fringePolygon, projectKnitHair, skullOffset, traceCheek, type CheekTrace } from './HeadOcclusion';
+import { HeadPoseBinding } from './HeadPoseCalibration';
 import { drapeLength, maskKnitLayer } from './KnitFringe';
 import type { TailSpineModule, TailSpineRigHandle } from './tailSpineTypes';
 
@@ -74,8 +79,12 @@ interface LayerRuntime {
   config: LayerConfig;
   softMesh: SoftMesh;
   maskedTexture?: Texture;
+  // R and bow retain their original UV frames for the calibration-off view.
+  knitPair?: { shared: SoftMesh; baseline: SoftMesh; baselineMask?: Texture };
   tailSpineRig?: TailSpineRigHandle;
   maskGraphics?: Graphics;
+  fringeMask?: Graphics;
+  cheeks?: [CheekTrace, CheekTrace];
   maskContour?: ScleraContourPoint[];
   maskScratch?: number[];
   mouthBounds?: SolidMouthBounds;
@@ -296,6 +305,9 @@ export class AvatarStage implements AvatarStageController {
   private hostEl: HTMLElement;
   private rig: RigConfig | null = null;
   private manifest: AvatarManifest | null = null;
+  private readonly fringe = new FringeGate();
+  private readonly attachment: [number, number] = [0, 0];
+  private readonly headPose = new HeadPoseBinding();
   private activeSkinId = 'default';
   private activeOutfitId: string | null = null;
   private accessoryVisibility = new Map<string, boolean>();
@@ -500,7 +512,7 @@ export class AvatarStage implements AvatarStageController {
     if (rigOrManifestUrl.endsWith('avatar_manifest.json')) {
       const loadedManifest = await this.tryLoadManifest(rigOrManifestUrl);
       if (loadedManifest) {
-        await this.loadSkinInternal(loadedManifest.defaultSkinId, undefined, false);
+        await this.loadSkinInternal(loadedManifest.defaultSkinId);
       } else {
         await this.loadRig('/assets/models/winter_coat/layers/rig_config.json');
       }
@@ -596,7 +608,9 @@ export class AvatarStage implements AvatarStageController {
       this.manifest.skins[0];
     if (!skin) return;
 
-    const skinChanged = skin.id !== this.activeSkinId;
+    const skinChanged = !this.rig || skin.id !== this.activeSkinId;
+    if (skinChanged) this.resetFringe();
+    const token = this.headPose.begin(skin.id);
     this.activeSkinId = skin.id;
 
     const outfits = skin.outfits ?? [];
@@ -628,12 +642,14 @@ export class AvatarStage implements AvatarStageController {
 
     const baseDir = skin.layerBaseUrl ?? skin.rigUrl.replace(/\/[^/]+$/, '');
     await this.loadRig(skin.rigUrl, {
+      skin, token,
       layerBaseUrl: baseDir,
       outfit: chosenOutfit ?? undefined,
       accessories: skin.accessories,
       overlays: skin.overlays,
     });
 
+    if (!this.headPose.isCurrent(token)) return;
     if (applyCameraDefault) {
       this.panX = 0;
       this.panY = 0;
@@ -651,17 +667,22 @@ export class AvatarStage implements AvatarStageController {
   public async loadRig(
     rigUrl: string,
     compose?: {
+      skin?: SkinManifestEntry;
+      token?: number;
       layerBaseUrl?: string;
       outfit?: OutfitManifestEntry;
       accessories?: AccessoryManifestEntry[];
       overlays?: OverlayManifestEntry[];
     }
   ): Promise<void> {
+    if (!compose?.token) this.resetFringe();
+    const token = compose?.token ?? this.headPose.begin();
     const res = await fetch(`${rigUrl}?t=${Date.now()}`);
     if (!res.ok) {
       throw new Error(`无法加载角色配置 ${rigUrl} (HTTP ${res.status})`);
     }
     const baseRig = (await res.json()) as RigConfig;
+    if (!this.headPose.isCurrent(token)) return;
     const baseDir = compose?.layerBaseUrl ?? rigUrl.replace(/\/[^/]+$/, '');
 
     // Compose base rig + outfit overrides + extra outfit/accessory/overlay layers cleanly
@@ -703,13 +724,29 @@ export class AvatarStage implements AvatarStageController {
       ...baseRig,
       layers: composedLayers,
     };
+    // Commit textures and calibration together, after the last async boundary.
+    const textures = rig.layers.map(async (layer) => {
+      const texUrl = this.resolveLayerTextureUrl(layer.file, baseDir);
+      const tex = await Assets.load<Texture>(texUrl);
+      return { layer, tex };
+    });
+    const [loaded, calibration] = await Promise.all([
+      Promise.all(textures),
+      this.headPose.load(token, rig, compose?.skin?.id, compose?.skin?.headPoseUrl),
+    ]);
+    if (!this.headPose.isCurrent(token)) return;
+    this.resetFringe();
+    this.headPose.current = calibration;
     this.rig = rig;
 
     for (const rt of this.layers.values()) {
       rt.tailSpineRig?.destroy();
-      rt.softMesh.destroy();
+      (rt.knitPair?.shared ?? rt.softMesh).destroy();
+      rt.knitPair?.baseline.destroy();
+      rt.knitPair?.baselineMask?.destroy(true);
       rt.maskedTexture?.destroy(true);
       rt.maskGraphics?.destroy();
+      rt.fringeMask?.destroy();
     }
     this.blushL?.destroy();
     this.blushR?.destroy();
@@ -720,27 +757,39 @@ export class AvatarStage implements AvatarStageController {
     this.layers.clear();
     this.debugHandles.clear();
 
-    const loaded = await Promise.all(
-      rig.layers.map(async (layer) => {
-        const texUrl = this.resolveLayerTextureUrl(layer.file, baseDir);
-        const tex = await Assets.load<Texture>(texUrl);
-        return { layer, tex };
-      })
-    );
-
     const texById = new Map<string, Texture>();
+    // Co-tessellate overlapping paintings: equal rest points must also have
+    // equal triangle diagonals and interpolation weights at the knot.
+    const centerFrame = calibration?.occlusion?.enabled &&
+      loaded.some(({layer}) => layer.id === 'hair_front_L') &&
+      loaded.some(({layer}) => layer.id === 'hair_front_R')
+      ? rig.layers.find(l => l.id === 'hair_front_C')?.bbox : undefined;
     for (const { layer, tex } of loaded) {
       texById.set(layer.id, tex);
       const knit = this.activeSkinId === 'casual_knit' && rig.canvas.width === 2048 && rig.canvas.height === 3072;
       const knitHair = knit && layer.id.startsWith('hair_front_');
-      const [vx, vy] = knitHair ? [23, 31] : getMeshGridSize(layer.id);
-      const softMesh = new SoftMesh(tex, layer.bbox, rig.canvas.width, rig.canvas.height, vx, vy, 4);
+      const sharedFrame = knit && (layer.id === 'hair_front_R' || layer.id === 'hair_bow')
+        ? centerFrame : undefined;
+      const [vx, vy] = knitHair || sharedFrame ? [23, 31] : getMeshGridSize(layer.id);
+      const softMesh = new SoftMesh(tex, sharedFrame ?? layer.bbox, rig.canvas.width, rig.canvas.height, vx, vy, 4);
       const maskedTexture = knit && (layer.id === 'hair_front_C' || layer.id === 'hair_front_R' ||
         (layer.id === 'head_base' && layer.bbox.y + layer.bbox.height === 677))
         ? maskKnitLayer(softMesh, layer.id) : undefined;
       if (maskedTexture) softMesh.mesh.texture = maskedTexture;
       softMesh.mesh.zIndex = layer.zIndex;
       softMesh.mesh.visible = layer.visible;
+
+      let knitPair: LayerRuntime['knitPair'];
+      if (sharedFrame) {
+        const [nx, ny] = knitHair ? [23, 31] : getMeshGridSize(layer.id);
+        const baseline = new SoftMesh(tex, layer.bbox, rig.canvas.width, rig.canvas.height, nx, ny);
+        const baselineMask = knitHair ? maskKnitLayer(baseline, layer.id) : undefined;
+        if (baselineMask) baseline.mesh.texture = baselineMask;
+        baseline.mesh.zIndex = layer.zIndex;
+        baseline.mesh.visible = false;
+        this.layerContainer.addChild(baseline.mesh);
+        knitPair = { shared: softMesh, baseline, baselineMask };
+      }
 
       let tailSpineRig: TailSpineRigHandle | undefined;
       if (layer.id === 'tail') {
@@ -770,6 +819,7 @@ export class AvatarStage implements AvatarStageController {
         config: layer,
         softMesh,
         maskedTexture,
+        knitPair,
         tailSpineRig,
         mouthBounds,
         center: {
@@ -778,6 +828,8 @@ export class AvatarStage implements AvatarStageController {
         },
       });
     }
+
+    if (calibration?.occlusion?.enabled) this.initFringe(texById.get('head_base'));
 
     // Bind pixel-accurate traced almond Graphics stencil masks on irises (clips strictly inside curved sclera!)
     for (const runtime of this.layers.values()) {
@@ -1245,8 +1297,15 @@ export class AvatarStage implements AvatarStageController {
     const deformedHeadY = this.tmpPair[1] + shiftY + seat - ay * 2.8 * scale;
     const totalHeadRot = bodyRot * 0.7 + azRad * 0.85;
 
+    const turn = sampleHeadTurn(ax, faceRxPx);
+    const calibration = this.headPose.current;
+    if (calibration) {
+      const pitchT = clamp(softKneeSigned(p.headPitch, 0.58, 0.86) / softKneeSigned(1, 0.58, 0.86), -1, 1);
+      calibration.prepareFrame(turn.t, pitchT);
+    }
     const headCtx: HeadProjectionCtx = {
-      turn: sampleHeadTurn(ax, faceRxPx),
+      turn,
+      calibration: this.options.headPoseCalibrationEnabled ? calibration : null,
       headPivotX,
       headPivotY,
       headCenterY,
@@ -1289,16 +1348,41 @@ export class AvatarStage implements AvatarStageController {
       ? clamp(velYaw * .032, -.14, .14) : 0;
     const effEyeBallX = clamp(p.eyeBallX + gazeLeadX, -1.05, 1.05);
 
+    const splitHair = this.layers.has('hair_front_L') && this.layers.has('hair_front_C') &&
+      this.layers.has('hair_front_R');
+    const knitCenter = this.layers.get('hair_front_C');
+    const knitMotion = splitHair && knitCenter?.maskedTexture && headCtx.calibration?.occlusion?.enabled;
+    const limitScleraLift = this.activeSkinId === 'casual_knit' && headCtx.calibration?.config.pitchKeys.length === 3;
     // 6. Deform every layer SoftMesh!
     for (const rt of this.layers.values()) {
       const id = rt.config.id;
       const bbox = rt.config.bbox;
+      if (rt.knitPair) {
+        const next = knitMotion ? rt.knitPair.shared : rt.knitPair.baseline;
+        if (next !== rt.softMesh) {
+          next.mesh.visible = rt.softMesh.mesh.visible;
+          rt.softMesh.mesh.visible = false;
+          rt.softMesh.mesh.mask = null;
+          rt.softMesh = next;
+        }
+      }
       if (this.disabledLayerIds.has(id)) {
         rt.softMesh.mesh.visible = false;
         if (rt.tailSpineRig) rt.tailSpineRig.mesh.visible = false;
         if (rt.maskGraphics) rt.maskGraphics.visible = false;
         continue;
       }
+
+      const follows = splitHair && headCtx.calibration && (id === 'hair_back' ||
+        id === 'hair_bow' || id === 'ear_L' || id === 'ear_R' || id.startsWith('hair_front_'));
+      if (follows) {
+        const ear = id === 'ear_L' || id === 'ear_R';
+        const side = ear ? (id === 'ear_L' ? -1 : 1) : id === 'hair_bow' && !knitMotion ? 1 : 0;
+        // Shared anchor for all three overlapping fringe paintings.
+        skullOffset(headCtx, side, ear ? .75 : id === 'hair_back' ? .55 : .85, this.attachment);
+      }
+      const followX = follows ? this.attachment[0] : 0;
+      const followY = follows ? this.attachment[1] : 0;
 
       // === BODY & 3D TURTLENECK BACK WALL ===
       if (id === 'body' || id === 'collar_back') {
@@ -1426,6 +1510,10 @@ export class AvatarStage implements AvatarStageController {
           const depthY = lerp(0.18, -0.28, depthT);
 
           projectHeadPoint(x, y, depthX, depthY, 0.05, headCtx, out, idx);
+          if (follows) {
+            out[idx] += followX;
+            out[idx+1] += followY;
+          }
         });
       }
 
@@ -1437,7 +1525,7 @@ export class AvatarStage implements AvatarStageController {
             evalBezier4x4(u, v, this.headWarp, this.tmpVec);
             const wx = rx + this.tmpVec[0];
             const wy = ry + this.tmpVec[1];
-            projectHeadPoint(wx, wy, 0.36, 0.32, 0.05, headCtx, out, idx);
+            projectHeadPoint(wx, wy, 0.36, 0.32, 0.05, headCtx, out, idx, 'head_base', rx, ry);
           });
         } else {
           // Legacy fallback if neck has not been split out
@@ -1449,7 +1537,7 @@ export class AvatarStage implements AvatarStageController {
             const wy = ry + this.tmpVec[1] * (1 - neckLock);
             const headDepth = 0.36 * (1 - neckLock);
 
-            projectHeadPoint(wx, wy, headDepth, 0.32 * (1 - neckLock), 0.05, headCtx, out, idx);
+            projectHeadPoint(wx, wy, headDepth, 0.32 * (1 - neckLock), 0.05, headCtx, out, idx, 'head_base', rx, ry);
             if (neckLock > 0.001) {
               transformBodyPoint(rx, ry, this.tmpPair, 0);
               out[idx] = lerp(out[idx], this.tmpPair[0], neckLock);
@@ -1536,6 +1624,21 @@ export class AvatarStage implements AvatarStageController {
         });
       }
 
+      else if (knitMotion && (id === 'hair_front_L' || id === 'hair_front_C' ||
+        id === 'hair_front_R' || id === 'hair_bow')) {
+        const left = id === 'hair_front_L';
+        const ribbon = id === 'hair_bow';
+        const anchor = left ? rt.config.pivot : knitCenter.config.pivot;
+        sampleHeadWarpAt(anchor.x, anchor.y, this.tmpVec);
+        const [gx, gy] = this.tmpVec;
+        const chain = left ? sideLA : sideRA;
+        rt.softMesh.updateVertices((rx, ry, _u, v, out, idx) => {
+          projectKnitHair(rx, ry, v, left, headCtx, gx, gy, followX, followY,
+            chain.upper, chain.lower, bangsVal, hairBounceVal, this.options.physicsEnabled,
+            ribbon ? bowA.upper : 0, ribbon ? bowA.lower : 0, out, idx);
+        });
+      }
+
       // === OPTIONAL 3-PIECE SPLIT FRONT HAIR (left lock / center bangs / right lock for v2+ skins) ===
       else if (id === 'hair_front_L' || id === 'hair_front_C' || id === 'hair_front_R') {
         const isCenter = id === 'hair_front_C';
@@ -1605,6 +1708,10 @@ export class AvatarStage implements AvatarStageController {
           const depthY = lerp(0.36, lerp(0.76, 0.6, sideWeight), dtDepth);
 
           projectHeadPoint(x, y, depthX, depthY, 0.06, headCtx, out, idx);
+          if (follows) {
+            out[idx] += followX;
+            out[idx+1] += followY;
+          }
         });
       }
 
@@ -1642,6 +1749,10 @@ export class AvatarStage implements AvatarStageController {
           x = baseX + (x - baseX) * earScaleX;
 
           projectHeadPoint(x, y, earDepthX, 0.3, 0.1, headCtx, out, idx);
+          if (follows) {
+            out[idx] += followX;
+            out[idx+1] += followY;
+          }
         });
       }
 
@@ -1676,6 +1787,10 @@ export class AvatarStage implements AvatarStageController {
           y += (-Math.abs(bowA.lower) * 5.5 + hairBounceVal * 8) * scale * rib + gy;
 
           projectHeadPoint(x, y, 0.56, 0.5, 0.08, headCtx, out, idx);
+          if (follows) {
+            out[idx] += followX;
+            out[idx+1] += followY;
+          }
         });
       }
 
@@ -1693,14 +1808,12 @@ export class AvatarStage implements AvatarStageController {
         // Upper lid sweeps down to 68% lower-lid meeting line (bottom stays anchored!)
         const closeLineY = bbox.y + bbox.height * 0.68;
         const openScale = 0.03 + Math.max(0.01, openVal) * 0.97;
-        const smileLift = Math.max(0, p.mouthSmile) * 3.8 * scale;
+        const smileLift = limitScleraLift
+          ? scleraSmileLift(p.mouthSmile, scale, openScale, bbox.height)
+          : Math.max(0, p.mouthSmile) * 3.8 * scale;
 
         rt.softMesh.updateVertices((rx, ry, u, v, out, idx) => {
-          let y = closeLineY + (ry - closeLineY) * openScale;
-          // Gentle cheek smile lift on lower sclera edge
-          if (v > 0.5 && smileLift > 0) {
-            y -= smileLift * evalBezier1D(u, 0, 1, 1, 0) * ((v - 0.5) / 0.5);
-          }
+          const y = scleraY(ry, u, v, closeLineY, openScale, smileLift);
           projectEyePoint(rx, y, socket, headCtx, out, idx);
         });
       } else if (id === 'iris_L' || id === 'iris_R') {
@@ -1746,15 +1859,14 @@ export class AvatarStage implements AvatarStageController {
             const sbb = sclera.config.bbox;
             const closeLineY = sbb.y + sbb.height * 0.68;
             const openScale = 0.03 + Math.max(0.01, openVal) * 0.97;
-            const smileLift = Math.max(0, p.mouthSmile) * 3.8 * scale;
+            const smileLift = limitScleraLift
+              ? scleraSmileLift(p.mouthSmile, scale, openScale, sbb.height)
+              : Math.max(0, p.mouthSmile) * 3.8 * scale;
             const pts = rt.maskScratch;
             const contour = rt.maskContour;
             for (let i = 0; i < contour.length; i++) {
               const cp = contour[i];
-              let my = closeLineY + (cp.y - closeLineY) * openScale;
-              if (cp.v > 0.5 && smileLift > 0) {
-                my -= smileLift * evalBezier1D(cp.u, 0, 1, 1, 0) * ((cp.v - 0.5) / 0.5);
-              }
+              const my = scleraY(cp.y, cp.u, cp.v, closeLineY, openScale, smileLift);
               projectEyePoint(cp.x, my, socket, headCtx, this.tmpPair, 0);
               pts[i * 2] = this.tmpPair[0];
               pts[i * 2 + 1] = this.tmpPair[1];
@@ -1778,14 +1890,7 @@ export class AvatarStage implements AvatarStageController {
         const eyeH = eyeWhite?.config.bbox.height ?? 65;
 
         rt.softMesh.updateVertices((rx, ry, u, v, out, idx) => {
-          // Upper lid & lashes (v < 0.72) sweep down cleanly; lower lash (v >= 0.72) stays STATIONARY!
-          const upperWeight = 1 - smoothstep01((v - 0.58) / 0.22);
-          const arch = evalBezier1D(u, 0.48, 1.12, 1.12, 0.48);
-          const drop =
-            Math.max(0, 1 - openVal) * Math.max(26, eyeH * 0.62) * arch -
-            Math.max(0, openVal - 1) * Math.max(16, eyeH * 0.3) * arch;
-          const smileLift = Math.max(0, p.mouthSmile) * 3.5 * scale * (1 - upperWeight) * evalBezier1D(u, 0.1, 1, 1, 0.1);
-          const y = ry + drop * upperWeight - smileLift;
+          const y = eyelidY(ry, u, v, openVal, p.mouthSmile, scale, eyeH, rt.softMesh.frame.height);
 
           projectEyePoint(rx, y, socket, headCtx, out, idx);
         });
@@ -1833,6 +1938,7 @@ export class AvatarStage implements AvatarStageController {
 
       // === EXPRESSIVE EYEBROWS (curved arch bending + cylindrical foreshortening synced with eye socket) ===
       else if (id === 'brow_L' || id === 'brow_R') {
+        const browId = id;
         const isL = id === 'brow_L';
         const socket = isL ? leftSocket : rightSocket;
         const lift = -(p.browY + browDip) * 14;
@@ -1844,7 +1950,7 @@ export class AvatarStage implements AvatarStageController {
           const formOffset = form * (innerT - 0.42) * 15;
           const archOffset = Math.max(0, p.browY) * evalBezier1D(u, 0, 1, 1, 0) * -4;
           const y = ry + lift + formOffset + archOffset;
-          projectEyePoint(rx, y, socket, headCtx, out, idx);
+          projectEyePoint(rx, y, socket, headCtx, out, idx, browId);
         });
       }
 
@@ -1882,7 +1988,8 @@ export class AvatarStage implements AvatarStageController {
           const closedMb = closedMouth?.mouthBounds;
           const rtMb = rt.mouthBounds;
           const anchorX = closedMb?.centerX ?? closedMouth?.center.x ?? rt.center.x;
-          const anchorY = (closedMb?.centerY ?? closedMouth?.center.y ?? rt.center.y) + state.anchorOffsetY;
+          const closedAnchorY = closedMb?.centerY ?? closedMouth?.center.y ?? rt.center.y;
+          const anchorY = closedAnchorY + state.anchorOffsetY;
           const srcCenterX = rtMb?.centerX ?? rt.center.x;
           const srcTopY = rtMb?.topY ?? bbox.y;
           const srcHeight = rtMb ? Math.max(1, rtMb.bottomY - rtMb.topY) : bbox.height;
@@ -1895,7 +2002,7 @@ export class AvatarStage implements AvatarStageController {
               const cornerLift =
                 p.mouthSmile * 5.2 * scale * evalBezier1D(u, 1.0, -0.22, -0.22, 1.0);
               const y = ry - cornerLift;
-              projectHeadPoint(x, y, 0.76, 0.7, 0.06, headCtx, out, idx);
+              projectHeadPoint(x, y, 0.76, 0.7, 0.06, headCtx, out, idx, 'mouth', x, closedAnchorY);
             });
           } else {
             const smileCornerLift =
@@ -1908,7 +2015,7 @@ export class AvatarStage implements AvatarStageController {
               if (smileCornerLift !== 0) {
                 y -= smileCornerLift * evalBezier1D(u, 1.0, -0.1, -0.1, 1.0) * (1 - v * 0.65);
               }
-              projectHeadPoint(x, y, 0.76, 0.7, 0.06, headCtx, out, idx);
+              projectHeadPoint(x, y, 0.76, 0.7, 0.06, headCtx, out, idx, 'mouth', x, closedAnchorY);
             });
           }
         }
@@ -2010,8 +2117,77 @@ export class AvatarStage implements AvatarStageController {
       }
     }
 
+    this.updateFringe(headCtx);
+
     // 7. Position subtle cheek blush on head projection (rises naturally with smiling cheeks!)
     this.updateCheekBlush(headCtx, p, openL, openR);
+  }
+
+  private initFringe(source?: Texture) {
+    const head = this.layers.get('head_base');
+    const l = this.layers.get('hair_front_L'), r = this.layers.get('hair_front_R');
+    if (!head || !l || !r || !this.layers.has('hair_front_C')) return;
+    const mesh = head.softMesh, f = mesh.frame;
+    const image = (head.maskedTexture ?? source)?.source.resource as CanvasImageSource | undefined;
+    if (!image) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = f.width;
+    canvas.height = f.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    if (head.maskedTexture) ctx.drawImage(image, 0, 0);
+    else ctx.drawImage(image, -f.x, -f.y);
+    const pixels = ctx.getImageData(0, 0, f.width, f.height).data;
+    const alpha = (x: number, y: number) => pixels[(y*f.width+x)*4+3];
+    const left = traceCheek(f, mesh.verticesX, mesh.verticesY, -1, alpha);
+    const right = traceCheek(f, mesh.verticesX, mesh.verticesY, 1, alpha);
+    if (!left || !right) return;
+    head.cheeks = [left, right];
+    for (const rt of [l,r]) {
+      const g = new Graphics();
+      g.visible = false;
+      rt.fringeMask = g;
+      this.layerContainer.addChild(g);
+    }
+  }
+
+  private resetFringe() {
+    this.fringe.update(0);
+    for (const rt of this.layers.values()) {
+      if (!rt.fringeMask) continue;
+      rt.softMesh.mesh.mask = null;
+      rt.fringeMask.visible = false;
+      rt.fringeMask.clear();
+    }
+  }
+
+  private updateFringe(ctx: HeadProjectionCtx) {
+    const head = this.layers.get('head_base');
+    if (!head?.cheeks || !this.rig) return;
+    const cfg = ctx.calibration?.occlusion;
+    this.fringe.update(ctx.turn.t, head.softMesh.mesh.visible ? cfg : null);
+    const xy = head.softMesh.mesh.geometry.getBuffer('aPosition').data as Float32Array;
+    for (let i=0; i<2; i++) {
+      const rt = this.layers.get(i ? 'hair_front_R' : 'hair_front_L');
+      const g = rt?.fringeMask;
+      if (!rt || !g) continue;
+      const side = i ? 1 : -1;
+      if (side !== this.fringe.side || !rt.softMesh.mesh.visible) {
+        if (g.visible) {
+          rt.softMesh.mesh.mask = null;
+          g.visible = false;
+          g.clear();
+        }
+        continue;
+      }
+      const polygon = fringePolygon(head.cheeks[i], xy, side, this.fringe.strength,
+        ctx.totalHeadRot, this.rig.canvas.width, cfg?.contourInsetPx ?? 2);
+      g.clear().poly(polygon, true).fill(0xffffff);
+      if (!g.visible) {
+        g.visible = true;
+        rt.softMesh.mesh.mask = g;
+      }
+    }
   }
 
   private updateCheekBlush(headCtx: HeadProjectionCtx, p: AvatarParams, openL: number, openR: number): void {
@@ -2117,6 +2293,7 @@ export class AvatarStage implements AvatarStageController {
   }
 
   public setOptions(partial: Partial<StageOptions>): void {
+    if (partial.headPoseCalibrationEnabled === false) this.resetFringe();
     const prevBg = this.options.backgroundMode;
     const prevMode = this.options.trackingMode;
     Object.assign(this.options, partial);
@@ -2289,15 +2466,20 @@ export class AvatarStage implements AvatarStageController {
   }
 
   public destroy(): void {
+    this.resetFringe();
+    this.headPose.begin();
     cancelAnimationFrame(this.presetAnimFrame);
     window.removeEventListener('pointermove', this.onWindowPointerMove);
     document.removeEventListener('pointerleave', this.onDocumentPointerLeave);
     window.removeEventListener('pointerup', this.onWindowPointerUp);
     for (const rt of this.layers.values()) {
       rt.tailSpineRig?.destroy();
-      rt.softMesh.destroy();
+      (rt.knitPair?.shared ?? rt.softMesh).destroy();
+      rt.knitPair?.baseline.destroy();
+      rt.knitPair?.baselineMask?.destroy(true);
       rt.maskedTexture?.destroy(true);
       rt.maskGraphics?.destroy();
+      rt.fringeMask?.destroy();
     }
     if (this.app) {
       this.app.canvas.removeEventListener('pointerdown', this.onCanvasPointerDown);

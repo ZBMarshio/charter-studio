@@ -1,3 +1,5 @@
+import type { CompiledHeadPoseCalibration, HeadPosePartId } from './HeadPoseCalibration.ts';
+
 /** Cubic FFD for expressions, pose filtering and rig-relative head projection. */
 export function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
@@ -226,6 +228,7 @@ export function sampleHeadTurn(ax: number, radius: number) {
 }
 
 export interface HeadProjectionCtx {
+  calibration?: CompiledHeadPoseCalibration | null;
   headPivotX: number;
   headPivotY: number;
   headCenterY: number;
@@ -254,7 +257,7 @@ export function createEyeSocket(
   const far = Math.max(0, sideTurn);
   const tuck = faceRxPx * side * far * far * (.045 + .20 * (1 - far));
   return {
-    centerX, centerY, halfWidth,
+    side, centerX, centerY, halfWidth,
     projectedX: x * turn.cos + z * turn.sin - tuck,
     width: poseCurve(sideTurn, 1.02, 1.018, 1, .897, .755),
     height: 1 - .026 * far * far,
@@ -264,14 +267,54 @@ export function createEyeSocket(
 
 export type EyeSocket = ReturnType<typeof createEyeSocket>;
 
+// The smile arch peaks at .75 and spans half the sclera. Reserve 20%
+// of the remaining vertical space for the lower rows during a blink.
+export function scleraSmileLift(smile: number, scale: number, openScale: number, height: number) {
+  return Math.min(Math.max(0, smile)*3.8*scale, .8*(height-1)*openScale/1.5);
+}
+
+/** The sclera mesh and its iris stencil must enter the same calibration field. */
+export function scleraY(
+  y: number, u: number, v: number, closeLineY: number, openScale: number, smileLift: number
+): number {
+  let result = closeLineY + (y - closeLineY) * openScale;
+  if (v > 0.5 && smileLift > 0) {
+    result -= smileLift * evalBezier1D(u, 0, 1, 1, 0) * ((v - 0.5) / 0.5);
+  }
+  return result;
+}
+
+/** Keep the open lash mesh ordered as it approaches the raised lower lash.
+ * v is measured on the padded mesh, so the travel budget uses its full height. */
+export function eyelidY(
+  y: number, u: number, v: number, open: number, smile: number,
+  scale: number, eyeHeight: number, meshHeight: number
+): number {
+  const upper = 1 - smoothstep01((v - .58) / .22);
+  const arch = evalBezier1D(u, .48, 1.12, 1.12, .48);
+  const drop = Math.max(0, 1-open) * Math.max(26, eyeHeight*.62) * arch
+    - Math.max(0, open-1) * Math.max(16, eyeHeight*.3) * arch;
+  const lift = Math.max(0, smile) * 3.5 * scale * evalBezier1D(u, .1, 1, 1, .1);
+  const requested = y + drop*upper - lift*(1-upper);
+  if (open >= 1 || !upper) return requested;
+
+  // Measure travel relative to the smiling lower row. Leave 18% of the
+  // vertical distance to v=.80, easing into the limit before rows collide.
+  const limit = (.80-v) * meshHeight * .82;
+  const travel = (drop+lift) * upper;
+  if (travel <= .8*limit) return requested;
+  return y - lift + softKneeSigned(travel, .8*limit, limit);
+}
+
 export function projectEyePoint(
-  x: number, y: number, socket: EyeSocket, ctx: HeadProjectionCtx, out: Float32Array, idx: number
+  x: number, y: number, socket: EyeSocket, ctx: HeadProjectionCtx, out: Float32Array, idx: number,
+  partId: HeadPosePartId = socket.side < 0 ? 'eye_L' : 'eye_R'
 ): void {
   const dx = x - socket.centerX;
   const u = clamp(dx / socket.halfWidth, -1.45, 1.45);
   const lx = socket.projectedX + dx * socket.width - socket.outerPull * u * u;
   const sy = socket.centerY + (y - socket.centerY) * socket.height;
-  finishProjection(x, sy, lx, .78, .74, ctx, out, idx);
+  finishProjection(x, sy, lx, .78, .74, ctx, out, idx, partId, x, y);
 }
 
 /** Orthographic rotation of a shallow dome. The silhouette follows only
@@ -279,7 +322,8 @@ export function projectEyePoint(
  * as it turns. The back curtain has negative depth. */
 export function projectHeadPoint(
   x: number, y: number, depthX: number, depthY: number, foreshorten: number,
-  ctx: HeadProjectionCtx, out: Float32Array, outIdx: number
+  ctx: HeadProjectionCtx, out: Float32Array, outIdx: number,
+  partId?: HeadPosePartId, sampleX = x, sampleY = y
 ): void {
   const { headPivotX, faceRxPx, turn } = ctx;
   const dx = x - headPivotX;
@@ -287,18 +331,29 @@ export function projectHeadPoint(
   const depth = depthX > 0 ? depthX / (1 + u * u * (1 + 1.1 * u * u)) : depthX * .55;
   const z = .72 * faceRxPx * depth;
   const lx = dx * lerp(1, turn.cos, foreshorten * 6) + z * turn.sin;
-  finishProjection(x, y, lx, depth, depthY, ctx, out, outIdx);
+  finishProjection(x, y, lx, depth, depthY, ctx, out, outIdx, partId, sampleX, sampleY);
 }
+
+// Synchronous scratch shared by vertex projections, never returned to callers.
+const correction: [number, number] = [0, 0];
 
 function finishProjection(
   x: number, y: number, lx: number, depthX: number, depthY: number,
-  ctx: HeadProjectionCtx, out: Float32Array, idx: number
+  ctx: HeadProjectionCtx, out: Float32Array, idx: number,
+  partId: HeadPosePartId | undefined, sampleX: number, sampleY: number
 ): void {
   const { headPivotX, headPivotY, headCenterY, faceRxPx, faceRyPx, ax, ay, scale, totalHeadRot } = ctx;
   const nx = clamp((x - headPivotX) / (faceRxPx * 1.25), -1.6, 1.6);
   const ny = clamp((y - headCenterY) / (faceRyPx * 1.25), -1.6, 1.6);
   lx += ax * ay * ny * 3.2 * scale * depthX;
-  const ly = y - headPivotY - ay * scale * (11.2 * depthY + nx * nx * 2.4 * depthX + ax * nx * 2.8 * depthY);
+  let ly = y - headPivotY - ay * scale * (11.2 * depthY + nx * nx * 2.4 * depthX + ax * nx * 2.8 * depthY);
+
+  if (partId && ctx.calibration) {
+    ctx.calibration.samplePartDelta(partId, sampleX, sampleY, correction);
+    // Skip even +0 to preserve signed zero in the baseline.
+    if (correction[0] !== 0) lx += correction[0];
+    if (correction[1] !== 0) ly += correction[1];
+  }
   const cosR = Math.cos(totalHeadRot);
   const sinR = Math.sin(totalHeadRot);
   out[idx] = ctx.deformedHeadX + lx * cosR - ly * sinR;

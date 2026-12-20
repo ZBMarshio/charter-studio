@@ -17,7 +17,7 @@
       }
     ]
   },
-  "defaultSkinId": "default",
+  "defaultSkinId": "casual_knit",
   "skins": [
     {
       "id": "default",
@@ -58,6 +58,7 @@
       "name": "奶油白针织常服",
       "badge": "2K",
       "rigUrl": "/assets/models/casual_knit/layers/rig_config.json",
+      "headPoseUrl": "/assets/models/casual_knit/layers/head_pose.json",
       "layerBaseUrl": "/assets/models/casual_knit/layers",
       "cameraPresets": [
         { "id": "full", "name": "全身构图", "zoom": 0.94, "offsetY": 0 },

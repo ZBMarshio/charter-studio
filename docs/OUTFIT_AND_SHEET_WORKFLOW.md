@@ -25,6 +25,12 @@
    - 使用自然流畅的场景化英文美术指导描述，不堆砌 Tag；
    - 优先用**正向描述素面/干净/留白状态**（如 `clean bare cat ears`、`plain unembellished hem`、`uncluttered bare neck`），少写长串否定词，防止模型反向画出多余配件；
    - **设定集分块出图时一律要求零文字（zero text/labels）**，所有中英文标题、标签、边框、色卡留给本地拼版脚本无损排版，彻底杜绝 AI 糊字错字。
+6. **全流程色彩与曝光锁死协议（解决一次出图偏暗/偏黄/发色漂移）**
+   - AI 生图默认会做“隐式后期调色”（拉高对比度、加深暗部阴影、给浅色衣服加暖黄滤镜、把浅雾蓝头发压暗或染紫）。
+   - **三条铁律必须写进每一条出图提示词**：
+     1. **角色与结构双图隔离**：同时上传多张参考图时，务必显式声明 **`IMAGE 1` = 100% 唯一的配色、明度、材质与画风真值**，**`IMAGE 2` = 仅作姿态/人体比例/透视骨架蓝图（完全忽略图 2 的衣服款式与色调）**；
+     2. **高调平光曝光锁死（High-Key Exposure Lock）**：强制声明 `exact same high-key luminous pastel exposure and brightness curve as IMAGE 1 — ZERO contrast boost, ZERO darkening, ZERO warm/yellow color grading, ZERO ambient-occlusion heavy shading`；
+     3. **直接取色指令**：明确要求把肤色亮度、浅雾蓝发色（高明度低饱和冰蓝，非深蓝/非紫）、纯白 `#FFFFFF` 背景以及服装各单品固有色直接按 `IMAGE 1` 同画布取色复刻。
 
 ---
 
@@ -65,7 +71,7 @@ Using the uploaded full-body character illustration as an EXACT pixel-aligned ch
 
 [STRICTLY LOCKED — KEEP IDENTICAL TO THE UPLOADED IMAGE]
 - Canvas, Framing & Pose: Keep the exact same 2:3 vertical aspect ratio, pure solid flat #FFFFFF white background, identical vertical framing (~86% height), petite 5.7-head-tall Japanese moe proportions, and relaxed front-facing standing pose with arms resting naturally down and slightly clear of her hips and skirt edges.
-- Art Style & Lighting: Keep the exact same razor-sharp fine colored 2D Japanese anime lineart, luminous translucent pastel shading, fair matte skin with soft rosy cheeks, and clean even front studio lighting.
+- Art Style, Color & Exposure Lock: Keep the exact same razor-sharp fine colored 2D Japanese anime lineart, luminous translucent pastel shading, fair matte skin with soft rosy cheeks, and clean even front studio lighting. Sample the exact high-key brightness curve, porcelain skin luminance, and light airy pastel misty ice-blue hair shade directly from the uploaded image — ZERO extra contrast boost, ZERO darkening, ZERO warm/yellow color grading.
 - Identity Anchors (100% unchanged): Exact same delicate oval face, light airy wispy misty-blue bangs, serene cool-cute expression with a subtle ~15% gentle cat-like smile, heterochromatic jewel eyes (viewer's LEFT: warm amber-gold #E09F35; viewer's RIGHT: crystalline ice-cyan blue #3CB0E5 with the tiny beauty mark beneath the outer right eye), waist-length silky misty ice-blue straight hair, the distinct viewer's-LEFT snow-white chin-to-chest hair lock draping naturally OVER her chest clothing, clean bare velvety misty-blue cat ears, and the unadorned fluffy misty-blue J-curve cat tail with curled snow-white tip sweeping out to the viewer's LEFT.
 
 [ONLY REPLACE — NEW OUTFIT DESIGN]
@@ -92,49 +98,75 @@ Design a cohesive, modern Japanese minimalist outfit that harmonizes naturally w
 
 > **核心原则**：正面图已经定稿，**绝不让 AI 重新画正面**！只拆成 **4 个独立小块（侧视图 / 背视图 / 表情 / 细节）**，每块独占整张画幅、**禁止 AI 写任何文字**，清晰度翻倍、单块微调互不影响。
 
-#### 分块 A1 · 独立侧视图 → 存至 `assets/models/<id>/sheets/side.png` `[⚠️ 待优化]`
+#### 分块 A1 · 独立侧视图（双图结构参考版）→ 存至 `assets/models/<id>/sheets/side.png`
 
-> **⚠️ 实测标记（待后续重构提示词）**：仅上传正面 `base.png` 配合下方单图文字提示词，模型容易在侧脸头身比例/后发蓬松度、以及左右解剖对应（异色瞳、发带、白尾尖方向）上跑偏。本次实测最终是通过**同时上传历史已定稿三视图作为侧/背结构参考**才稳定出图的；后续需将本节与分块 A2 重构为「双图参考（正视图锁角色服装 + 骨架参考图锁三视结构）」模板。
-
-- **上传图片**：刚定稿的 `base.png`（临时建议同时附带旧版三视图作侧面姿态/头型结构参考）
-- **推荐画幅**：**竖版 `2:3`**（与 `base.png` 完全一致的构图比例与 ~86% 人物高度，纯白 `#FFFFFF` 底，无任何文字/边框）
-- **左右解剖提醒**：
-  - 面朝画面**右侧（`RIGHT →`）**露出的是角色的**右侧面**（对应正面画面左侧：暖琥珀金瞳 `#E09F35`、左胸雪白挑染）；
-  - 面朝画面**左侧（`← LEFT`）**露出的是角色的**左侧面**（对应正面画面右侧：冰晶青蓝瞳 `#3CB0E5`、泪痣、侧鬓细发带与开衫浅木扣）。
-- **通用提示词（默认朝左展示左脸/发带/木扣；当前已填好 `casual_knit` 版，直接可用）**：
+- **上传图片（严格按顺序上传 2 张图！）**：
+  1. **图 1（IMAGE 1）**：当前新服装正面定稿 `assets/models/<id>/base.png`（**唯一**的角色外貌、服装设计、面料纹理、色彩明度与画风真值）
+  2. **图 2（IMAGE 2）**：历史已定稿侧视图（如 `assets/models/casual_knit/sheets/side.png`）（**仅作**侧身人体比例、头骨厚度、后发体积、猫耳透视与姿态骨架参考，彻底忽略图 2 的旧衣服款式与颜色）
+- **推荐画幅**：**竖版 `2:3`**，纯白 `#FFFFFF` 底，零文字/边框
+- **常见透视错误避坑（已内嵌进下方提示词）**：
+  - **左右解剖严格对应（最高频翻车点！）**：正面站立面向观众时，画面左侧 = 角色解剖**右侧**（暖琥珀金瞳 + 左胸雪白挑染），画面右侧 = 角色解剖**左侧**（冰晶青蓝瞳 + 泪痣 + 侧鬓发带）。
+    - 因此侧视图**面朝画面左（`← LEFT`）**时，面向镜头的是角色的**解剖左侧**（冰晶青蓝瞳 + 泪痣 + 侧鬓发带）；
+    - 若改为**面朝画面右（`RIGHT →`）**，面向镜头的是角色的**解剖右侧**（暖琥珀金瞳 + 雪白挑染）。
+    - ⚠️ 若历史参考图（图 2）曾画反过眼睛颜色，下方提示词已显式以图 1 的解剖逻辑为准，绝不被图 2 误导！
+  - **头骨与后发不过度蓬松**：锁定图 2 紧凑的头骨厚度与顺滑垂落的后发，避免长发后脑勺鼓成“头盔大头”。
+  - **双猫耳前后 3D 透视**：近侧猫耳完整在前，远侧猫耳在头顶后方透视探出耳尖（不画扁、不丢远耳）。
+  - **开衫/外套层次不糊成套头衫**：侧面清楚区分外层开衫袖筒、前襟边缘与内搭领口。
+- **复制给 GPT 的双图提示词（默认面朝左 `← LEFT`；`【...】` 处按新衣服替换即可）**：
 
 ```text
-Using the uploaded front-view full-body character illustration as the 100% strict design, proportion, color, and art-style source of truth, generate a crystal-clear FULL-BODY SIDE PROFILE VIEW (facing directly to the viewer's LEFT) in the exact same vertical 2:3 aspect ratio on a pure solid flat #FFFFFF white background.
+You are given TWO reference images with STRICTLY SEPARATE roles:
+- IMAGE 1 (Front View): The 100% EXCLUSIVE source of truth for character identity, outfit design, garment construction, fabric textures, exact colors, skin brightness, hair shade, lineart weight, and art style.
+- IMAGE 2 (Previous Side Profile): Strictly a STRUCTURAL & PERSPECTIVE BLUEPRINT ONLY — follow its side-profile head-to-body ratio, compact skull depth, sleek back-hair volume, relaxed standing posture, vertical height alignment, and 3D ear/tail placement, while COMPLETELY IGNORING IMAGE 2's old outfit design, old colors, and any eye-color swap.
 
-[CRITICAL RULES]
+Generate a crystal-clear FULL-BODY SIDE PROFILE VIEW (character facing directly to the viewer's LEFT) in the exact same vertical 2:3 aspect ratio on a pure solid flat #FFFFFF white background.
+
+[COLOR, EXPOSURE & STYLE LOCK — SAMPLE DIRECTLY FROM IMAGE 1]
+- Match IMAGE 1's exact high-key luminous pastel exposure, bright fair porcelain skin luminance, light airy pastel misty ice-blue hair color (high brightness, low-medium saturation — NOT darker blue, NOT purple), and exact garment base colors & shadow hues as if color-picked on the same digital canvas.
+- Apply ZERO extra contrast boost, ZERO overall darkening, ZERO warm/yellow color cast, and ZERO heavy ambient-occlusion shadows.
 - Pure artwork ONLY: ZERO text, ZERO labels, ZERO borders, ZERO watermarks, ZERO color swatches.
-- Match the EXACT same vertical 2:3 framing (~86% canvas height, head top and shoe soles aligned at the exact same vertical heights as the uploaded front view), identical petite 5.7-head-tall proportions, crisp fine-line 2D anime art style, soft translucent shading, and even flat studio lighting.
 
-[SIDE PROFILE DETAILS — Character's Left Side Facing Viewer]
-- Head, Face & Hair: Clean anime side profile facing left with a serene subtle gentle smile, crystalline ice-cyan blue eye (#3CB0E5) with the tiny beauty mark beneath its outer corner, airy wispy misty-blue bangs over the forehead, sleek bare velvety misty-blue cat ear (pale-pink inner fur, white tip), her 【当前 casual_knit：small dusty blue-grey matte slim criss-cross side ribbon hairclip with trailing narrow ribbon】 neatly pinned at the temple, and sleek slender waist-length misty ice-blue straight back hair (compact skull silhouette, NOT puffy/helmet-like, cascading naturally with light feathered tips curving gently away from her back).
-- Outfit Profile: Exact side silhouette matching the uploaded front view — 【当前 casual_knit：relaxed open cream chunky-fine ribbed knit cardigan with gently dropped shoulder, full-length cuffed knit sleeve resting cleanly down at her side, and the 3 light-wood round buttons along the front placket over the misty blue-grey ribbed low-neck inner top; smoky blue-grey matte wool pleated mini skirt in clean restrained A-line profile; smooth bare thighs; crinkled cream slouchy mid-calf socks; and sleek matte-satin black leather penny loafers with refined low heels and subtle ground contact shadow】.
-- Cat Tail: Unadorned fluffy misty-blue cat tail rooting naturally from her lower center-back beneath the pleated skirt hem, curving smoothly backward and upward into a fuller curled snow-white tip.
+[PERSPECTIVE & ANATOMY GUARDRAILS — NO COMMON SIDE-VIEW ERRORS]
+- Exact Vertical Alignment: Head crown, eye line, chin, shoulders, waist, skirt hem, knees, sock cuffs, and shoe soles must align horizontally at the EXACT same vertical heights (~86% canvas height) as IMAGE 1 and IMAGE 2.
+- Compact Skull & Sleek Hair Volume: Follow IMAGE 2's compact, natural anime skull depth (do NOT inflate the back of the head into a puffy helmet). Waist-length misty ice-blue straight back hair cascades smoothly with light feathered tips curving gently away from her back.
+- True 3D Cat-Ear Perspective: Near-side velvety misty-blue cat ear (pale-pink inner fur, soft white tip) in clean foreground profile; far-side cat ear peeking naturally slightly behind/above the crown in accurate 3D perspective.
+- True Anatomical Left-Side Features (Facing Viewer's LEFT): Because she turned 90° clockwise from IMAGE 1 to face left, her anatomical LEFT side faces the viewer — showing her crystalline ice-cyan blue eye (#3CB0E5) with the tiny beauty mark beneath its outer corner, airy wispy misty-blue bangs, serene subtle gentle smile, and 【当前服装右侧发饰，如：her small dusty blue-grey matte slim criss-cross side ribbon hairclip with trailing narrow ribbon】 pinned neatly at the temple. (Keep the snow-white lock tucked on her far right side, NOT on this near left side.)
+- Outfit Side Construction (100% from IMAGE 1): Accurately translate IMAGE 1's exact outfit into clean side profile without merging layers — 【替换新衣侧视结构，例：relaxed open cream chunky-fine ribbed knit cardigan with gently dropped shoulder, full-length cuffed knit sleeve hanging relaxed down at her side, and front placket edge with light-wood round buttons cleanly overlapping the misty blue-grey ribbed inner top; smoky blue-grey matte wool pleated mini skirt in restrained A-line profile; smooth bare thighs; crinkled cream slouchy mid-calf socks; matte-satin black leather penny loafers with refined low heels and subtle ground contact shadow】.
+- Cat Tail Root & Curve: Unadorned fluffy misty-blue cat tail emerging cleanly from her lower center-back beneath the skirt hem (never from the waist or side hip), sweeping smoothly backward and curling upward into a fuller snow-white tip.
 ```
 
-#### 分块 A2 · 独立背视图 → 存至 `assets/models/<id>/sheets/back.png` `[⚠️ 待优化]`
+#### 分块 A2 · 独立背视图（双图结构参考版）→ 存至 `assets/models/<id>/sheets/back.png`
 
-> **⚠️ 实测标记（待后续重构提示词）**：同分块 A1，单靠正视图 + 下方文字提示词在背面轮廓、猫尾镜像方向及左侧发带保留上稳定性不足，本次实测需借助历史已生成的背面结构图作为姿态参考。后续需与分块 A1 一并升级为双图结构参考提示词。
-
-- **上传图片**：刚定稿的 `base.png`（临时建议同时附带旧版背面结构参考图；若侧视图已满意，也可一并上传）
-- **推荐画幅**：**竖版 `2:3`**（与 `base.png` 完全一致的构图与 ~86% 身高，纯白 `#FFFFFF` 底，无任何文字/边框）
-- **通用提示词（严格锁死背面解剖左右镜像；当前已填好 `casual_knit` 奶油白开衫版，直接可用）**：
+- **上传图片（严格按顺序上传 2 张图！）**：
+  1. **图 1（IMAGE 1）**：当前新服装正面定稿 `assets/models/<id>/base.png`（**唯一**的配色、明度、面料、服装设计与画风真值）
+  2. **图 2（IMAGE 2）**：历史已定稿背视图（如 `assets/models/casual_knit/sheets/back.png`）（**仅作**背面对称站姿、双臂微张间隙、头身比例与后发分布的骨架蓝图，彻底忽略图 2 旧衣服款式与色调）
+- **推荐画幅**：**竖版 `2:3`**，纯白 `#FFFFFF` 底，零文字/边框
+- **常见透视错误避坑（已内嵌进下方提示词）**：
+  - **严格左右水平镜像**：正面在画面右侧的发带，背面必须在**画面左侧**；正面朝画面左甩出的猫尾，背面必须朝**画面右侧**甩出！
+  - **猫耳只露耳背**：背面只能看到浅雾蓝毛绒耳背与白耳尖，绝不错误画出正面粉白内耳。
+  - **均匀平光不发暗**：背视图最容易被模型加背光暗影，强制锁死与图 1 一致的高调亮白平光。
+- **复制给 GPT 的双图提示词（`【...】` 处按新衣服替换即可）**：
 
 ```text
-Using the uploaded front-view full-body character illustration as the 100% strict design, proportion, color, and art-style source of truth, generate a crystal-clear FULL-BODY BACK VIEW (facing directly away from the viewer) in the exact same vertical 2:3 aspect ratio on a pure solid flat #FFFFFF white background.
+You are given TWO reference images with STRICTLY SEPARATE roles:
+- IMAGE 1 (Front View): The 100% EXCLUSIVE source of truth for character identity, outfit design, fabric textures, exact colors, skin brightness, hair shade, lineart weight, and art style.
+- IMAGE 2 (Previous Back View): Strictly a STRUCTURAL & POSTURE BLUEPRINT ONLY — follow its symmetrical relaxed standing posture, exact vertical height alignment (~86% canvas height), clear gaps between her arms and hips/skirt, head-to-body ratio, back-of-head hair silhouette, and rear tail sweep, while COMPLETELY IGNORING IMAGE 2's old outfit design and old colors.
 
-[CRITICAL RULES]
+Generate a crystal-clear FULL-BODY BACK VIEW (character facing directly away from the viewer) in the exact same vertical 2:3 aspect ratio on a pure solid flat #FFFFFF white background.
+
+[COLOR, EXPOSURE & STYLE LOCK — SAMPLE DIRECTLY FROM IMAGE 1]
+- Match IMAGE 1's exact high-key luminous pastel exposure, bright fair porcelain skin tone on her legs/hands, light airy pastel misty ice-blue hair shade (NOT darkened or tinted purple), and exact garment colors sampled directly from IMAGE 1.
+- Use the EXACT same bright, even, flat studio lighting as IMAGE 1 — ZERO heavy backlighting, ZERO darkened rear shadow cast, ZERO contrast boost, ZERO warm/yellow color grading.
 - Pure artwork ONLY: ZERO text, ZERO labels, ZERO borders, ZERO watermarks, ZERO color swatches.
-- Match the EXACT same vertical 2:3 framing (~86% canvas height, head top and shoe soles aligned at the exact same vertical heights as the uploaded front view), identical petite 5.7-head-tall proportions, relaxed symmetrical standing posture with arms resting slightly clear of the hips/skirt, crisp fine-line 2D anime art style, soft translucent shading, and even flat studio lighting.
 
-[BACK VIEW DETAILS — Strict Horizontal Anatomical Mirror of Front]
-- Hair, Cat Ears & Headpiece Mirroring: Back view of her sleek bare velvety misty-blue cat ears (soft white tips) and long silky straight waist-length misty ice-blue hair cascading naturally down her back, gently parting near the lower tips to show the knit back cleanly. Strictly maintain anatomical mirror consistency: her 【当前 casual_knit：small dusty blue-grey matte slim criss-cross side ribbon hairclip with trailing narrow ribbon】 is visible on the viewer's LEFT side of her head (her anatomical left side), while the viewer's RIGHT side of her head is clean and bare.
-- Outfit Back Silhouette: Exact rear construction matching the uploaded front view — 【当前 casual_knit：relaxed cream chunky-fine knit cardigan draping smoothly across her shoulders and back with clean ribbed cuffs and a clean ribbed bottom hem covering the upper waist of the smoky blue-grey matte wool pleated mini skirt; crisp full rear pleats with clean hem and subtle cast shadow onto her smooth bare upper thighs; crinkled cream slouchy mid-calf socks; and rear heels of the matte-satin black leather penny loafers with subtle ground contact shadow】.
-- Cat Tail (Mirrored Sweep): Unadorned fluffy misty-blue cat tail emerging cleanly from her center-back beneath the pleated skirt hem and sweeping gently outward toward the viewer's RIGHT (strictly mirroring the front view's leftward sweep) with a curled snow-white tip.
+[PERSPECTIVE & ANATOMICAL MIRROR GUARDRAILS]
+- Rear Cat Ears ONLY: Show ONLY the fluffy misty ice-blue outer backs of both bare cat ears (with soft white tips) — do NOT show front pink inner-ear fur from behind.
+- Strict Horizontal Mirror of Front Asymmetry:
+  - Her 【当前服装正面右侧发饰，如：small dusty blue-grey matte slim criss-cross side ribbon hairclip with trailing narrow ribbon】 MUST appear on the viewer's LEFT side of her head (her anatomical left side), while the viewer's RIGHT side of her head is clean and bare.
+  - Her unadorned fluffy misty-blue cat tail MUST emerge cleanly from her center-back beneath the skirt hem and sweep gently outward toward the viewer's RIGHT (strictly mirroring IMAGE 1's leftward sweep) with a curled snow-white tip.
+- Back Hair & Outfit Readability: Long silky waist-length misty ice-blue straight hair cascades smoothly down her back, gently tapering/parting near the lower ends so the back silhouette of her outfit remains crisp and readable.
+- Outfit Back Construction (100% from IMAGE 1): Accurately construct the rear view of IMAGE 1's outfit — 【替换新衣背视结构，例：relaxed cream chunky-fine ribbed knit cardigan draping smoothly across her shoulders and back with clean ribbed cuffs and ribbed bottom hem resting over the upper waist of the smoky blue-grey matte wool pleated mini skirt; full crisp rear skirt pleats with subtle cast shadow onto her smooth bare upper thighs; crinkled cream slouchy mid-calf socks; rear heels of the matte-satin black leather penny loafers with subtle ground contact shadow】.
+- Symmetrical Clear Posture: Arms rest naturally down and slightly clear of her hips and skirt edges (matching IMAGE 2's silhouette) with clean white space between sleeves and skirt.
 ```
 
 #### 分块 B · 4 格表情参考（2×2 或 1×4）→ 存至 `assets/models/<id>/sheets/expressions.png`
@@ -148,6 +180,7 @@ Using the uploaded character illustration as the 100% exact character reference,
 
 [CRITICAL RULES]
 - Pure artwork ONLY: ZERO text, ZERO captions, ZERO emojis, ZERO frame decorations.
+- Color & Exposure Lock: Sample the exact high-key luminous pastel exposure, bright fair porcelain skin luminance, light airy pastel misty ice-blue hair shade, and garment colors directly from the uploaded image — ZERO contrast boost, ZERO darkening, ZERO warm/yellow color grading across all 4 panels.
 - Keep her face shape, airy wispy misty-blue bangs, waist-length misty-blue hair, viewer's-LEFT snow-white hair lock, bare velvety misty-blue cat ears, viewer's-RIGHT 【当前 casual_knit：dusty blue-grey slim criss-cross side ribbon hairclip】, viewer's-LEFT amber-gold eye, viewer's-RIGHT ice-cyan blue eye with tiny beauty mark beneath outer corner, and upper collar of her 【当前 casual_knit：cream knit cardigan over misty blue-grey ribbed low-neck top】 100% identical across all 4 panels.
 
 [THE 4 EXPRESSIONS]
@@ -169,6 +202,7 @@ Using the uploaded character illustration as the 100% exact reference, create a 
 [CRITICAL RULES]
 - Pure artwork ONLY: ZERO text, ZERO labels, ZERO arrows, ZERO borders.
 - Keep exact 2D fine anime lineart, textures, colors, and proportions identical to the uploaded image.
+- Color & Exposure Lock: Match the exact high-key luminous pastel brightness curve and sampled palette of the uploaded image — ZERO contrast boost, ZERO darkening, ZERO warm/yellow color cast.
 
 [THE 4 DETAIL CROPS]
 - Top-Left (Eyes & Bangs Macro): Close-up horizontal macro crop of both sparkling heterochromatic eyes (viewer's LEFT warm amber-gold #E09F35, viewer's RIGHT crystalline ice-cyan blue #3CB0E5 with the tiny beauty mark under outer corner) framed by airy wispy misty-blue bangs.
@@ -210,10 +244,10 @@ Using the uploaded character illustration as the 100% exact reference, create a 
 
 | 批次 | 文件路径（以 `casual_knit` 为例） | 作用与时机 |
 |---|---|---|
-| **首批必做（现在生成）** | `assets/models/casual_knit/sheets/head_turn/yaw_L.png`、`yaw_R.png` | 鼻尖分别朝画面左、右约 25°–30°；确定半转脸形、远近眼收窄、鼻尖/嘴中线偏移与发束遮挡 |
-| **首批必做（现在生成）** | `assets/models/casual_knit/sheets/head_turn/yaw_L_clear.png`、`yaw_R_clear.png` | 基于对应有发版隐藏前发与细发带，露出双眉、眼角、太阳穴与双颊轮廓供 28 点精准标注 |
+| **首批必做（已完成）** | `assets/models/casual_knit/sheets/head_turn/yaw_L.png`、`yaw_R.png`、`yaw_L_clear.png`、`yaw_R_clear.png` | 水平左右半转与去前发参考稿，已完成 28 点标定与阶段 B+C 落地 |
+| **阶段 D 俯仰扩展（现在补充）** | `assets/models/casual_knit/sheets/head_turn/pitch_up.png`、`pitch_down.png`（及对应 `_clear.png`） | 温和抬头/低头约 `±15°~20°`，接入 `head_pose.json` 的 `pitchKeys: [-1, 0, 1]` 二维姿态网格（缺角自动以 `yaw + pitch` 合成预览） |
 | **绑定前必做（见 Step 5）** | `assets/models/casual_knit/raw_layers/` 全套绿幕层（含 `12a/12b/12c` 三片前发） | 补齐发下脸底、低领颈部与领口，支持远侧鬓发遮罩裁切与独立五官驱动 |
-| **按需后补（先不画）** | `yaw_L_15.png` / `yaw_R_15.png`（检验草图）、`pitch_up/down` 及斜向、鼻影/远眼眼线差分 | 等阶段 B/C 水平三姿态验收通过后，仅在半程检验、俯仰扩展或出现线条挤压时再补 |
+| **按需后补** | 四个斜向参考（`yaw_L_up` 等）、鼻影/远眼眼线差分 | 等抬头/低头接入并预览四角合成效果后，仅对确有需要的斜向单独补画 |
 
 ---
 
@@ -228,7 +262,7 @@ Using the uploaded 1:1 front-view anime bust close-up (head_crop.png) as a 100% 
 
 [STRICTLY LOCKED — IDENTICAL TO UPLOADED head_crop.png]
 - Canvas, Scale & Anchor: Exact 1:1 square canvas on a pure solid flat #FFFFFF white background. ZERO text, ZERO labels, ZERO borders, ZERO watermarks. Keep the EXACT same head size, crown height, eye-level camera height, neck-root anchor position, shoulder width, and cardigan/collar placement as the uploaded image (do NOT zoom in, zoom out, crop her cat ears, or shift her torso).
-- Art Style & Lighting: Identical razor-sharp fine colored 2D Japanese anime lineart, luminous pastel shading, fair matte skin with soft rosy cheeks, and clean even flat studio lighting.
+- Art Style, Color & Exposure Lock: Identical razor-sharp fine colored 2D Japanese anime lineart, luminous pastel shading, fair matte skin with soft rosy cheeks, and clean even flat studio lighting. Sample the exact high-key brightness curve, porcelain skin luminance, and light airy pastel misty ice-blue hair shade directly from head_crop.png — ZERO contrast boost, ZERO darkening, ZERO warm/yellow color grading.
 - Static Torso & Collar (viewer's perspective): Keep her relaxed open cream chunky-fine ribbed knit cardigan (with the single light-wood round button on the viewer's RIGHT placket), misty blue-grey fine-ribbed low-neck inner top, and open bare collarbone/neck area in the exact same front-facing position.
 
 [HEAD TURN POSE — 25° TO 30° TOWARD VIEWER'S LEFT]
@@ -253,7 +287,7 @@ Using the uploaded 1:1 front-view anime bust close-up (head_crop.png) as a 100% 
 
 [STRICTLY LOCKED — IDENTICAL TO UPLOADED head_crop.png]
 - Canvas, Scale & Anchor: Exact 1:1 square canvas on a pure solid flat #FFFFFF white background. ZERO text, ZERO labels, ZERO borders, ZERO watermarks. Keep the EXACT same head size, crown height, eye-level camera height, neck-root anchor position, shoulder width, and cardigan/collar placement as the uploaded image (do NOT zoom in, zoom out, crop her cat ears, or shift her torso).
-- Art Style & Lighting: Identical razor-sharp fine colored 2D Japanese anime lineart, luminous pastel shading, fair matte skin with soft rosy cheeks, and clean even flat studio lighting.
+- Art Style, Color & Exposure Lock: Identical razor-sharp fine colored 2D Japanese anime lineart, luminous pastel shading, fair matte skin with soft rosy cheeks, and clean even flat studio lighting. Sample the exact high-key brightness curve, porcelain skin luminance, and light airy pastel misty ice-blue hair shade directly from head_crop.png — ZERO contrast boost, ZERO darkening, ZERO warm/yellow color grading.
 - Static Torso & Collar (viewer's perspective): Keep her relaxed open cream chunky-fine ribbed knit cardigan (with the single light-wood round button on the viewer's RIGHT placket), misty blue-grey fine-ribbed low-neck inner top, and open bare collarbone/neck area in the exact same front-facing position.
 
 [HEAD TURN POSE — 25° TO 30° TOWARD VIEWER'S RIGHT]
@@ -286,6 +320,52 @@ Perform a strictly pixel-aligned inpainting edit on the uploaded 1:1 three-quart
 - Smoothly and naturally inpaint the newly uncovered bare forehead, temples, hairline edge (swept cleanly back behind the forehead/temples into her back hair), both full uninterrupted delicate misty-blue eyebrows, both outer eye corners, both full cheek contours, and the tiny section of knit collar/cardigan previously covered by the snow-white front lock.
 - Pure solid flat #FFFFFF white background, identical fine anime lineart and soft pastel shading, ZERO text or markings.
 ```
+
+#### 参考稿 H5 · 轻度抬头 10°–12°（有发版 v2，防气球下巴/人耳/翻白眼）→ 存至 `assets/models/<id>/sheets/head_turn/pitch_up.png`
+
+- **上传图片**：`assets/models/casual_knit/head_crop.png`（新开对话，1:1 画幅）
+- **角度秘诀**：模型通常会把提示词角度自动放大约 1.5 倍，所以写 **`10°–12°`（subtle gentle tilt）** 才能稳定落在最适合 2.5D 绑定的真实 `13°–16°` 区间。
+- **复制给 GPT 的 v2 提示词（已适配 `casual_knit` 直接可用）**：
+
+```text
+Using the uploaded 1:1 front-view anime bust close-up (head_crop.png) as a 100% strict scale, framing, color, exposure, and art-style anchor, redraw ONLY the character's head tilted VERY GENTLY upward by 10 to 12 degrees around her neck joint (a subtle, delicate chin-lift — NEVER an extreme low-angle view), while keeping her shoulders, torso, collar, and neck root anchored in the EXACT same pixel position on the canvas.
+
+[COLOR, EXPOSURE & CANVAS LOCK — ZERO DRIFT FROM head_crop.png]
+- Canvas & Anchor: Exact 1:1 square canvas on a pure solid flat #FFFFFF white background. ZERO text, ZERO labels, ZERO borders, ZERO watermarks. Keep the EXACT same head size, neck-root position, shoulder width, and cardigan/collar placement (do NOT stretch her neck taller or zoom in/out).
+- Color & Exposure Lock: Sample every color directly from head_crop.png — exact same bright fair porcelain skin luminance, light airy pastel misty ice-blue hair (high brightness, low-medium saturation — NOT darker or purple), cream ribbed cardigan, light-wood button on viewer's RIGHT placket, misty blue-grey ribbed low-neck top, and dusty blue-grey side ribbon. Apply ZERO extra contrast boost, ZERO darkening, and ZERO warm/yellow color cast.
+
+[SUBTLE +10° TO +12° UPWARD PITCH — NATURAL ANIME PROPORTIONS]
+- Head Attitude: Strictly symmetrical front-facing (0° yaw, 0° roll), rotating gently back around the neck pivot by only 10°–12°.
+- Delicate Tapered Chin & Natural Neck (CRITICAL): Keep her chin small, dainty, and softly V/U-tapered just like head_crop.png — NEVER inflate it into a wide round balloon chin, and NEVER blend the underside of the jaw into a big flat skin disc. Reveal only a slightly longer section of neck with a very soft, subtle pastel jawline shadow underneath the delicate chin (do NOT stretch into an elongated giraffe neck).
+- Clear Gentle Eyes & Balanced Facial Proportions (CRITICAL): Keep her exact large, clear, warm, serene anime eyes from head_crop.png with bright luminous iris highlights, looking calmly and gently toward the viewer (NO upward-rolling eyes, NO vacant/blank stare, NO excessive white sclera below the irises). Eyebrows and eyes follow only a very subtle gentle upward arch (︵), preserving her natural nose-to-mouth and mouth-to-chin spacing (do NOT crush the nose into the eyes or leave an oversized blank gap under the mouth). Keep her exact subtle ~15% closed-lip cat-like smile.
+- True 3D Cat Ears & Clean Hairline (CRITICAL): Both bare velvety misty-blue cat ears tilt subtly backward with the skull, appearing slightly lower and softly foreshortened behind the crown (NOT standing tall and flat-front like neutral). Keep her light airy wispy misty-blue bangs, viewer's-LEFT snow-white lock, viewer's-RIGHT dusty blue-grey slim criss-cross side ribbon hairclip, viewer's-LEFT warm amber-gold eye (#E09F35), and viewer's-RIGHT ice-cyan blue eye (#3CB0E5) with tiny under-eye beauty mark 100% consistent.
+- STRICTLY NO human ears visible at the sides of her face or behind her side locks (keep the exact clean anime cat-girl cheek-to-hair silhouette of head_crop.png).
+```
+
+#### 参考稿 H6 · 轻度低头 10°–12°（有发版 v2，防黑化瞪眼/头顶长高/猫耳反翘）→ 存至 `assets/models/<id>/sheets/head_turn/pitch_down.png`
+
+- **上传图片**：`assets/models/casual_knit/head_crop.png`（新开对话，1:1 画幅）
+- **复制给 GPT 的 v2 提示词（已适配 `casual_knit` 直接可用）**：
+
+```text
+Using the uploaded 1:1 front-view anime bust close-up (head_crop.png) as a 100% strict scale, framing, color, exposure, and art-style anchor, redraw ONLY the character's head tilted VERY GENTLY downward by 10 to 12 degrees around her neck joint (a subtle, gentle nod — NEVER an extreme top-of-head view), while keeping her shoulders, torso, collar, and neck root anchored in the EXACT same pixel position on the canvas.
+
+[COLOR, EXPOSURE & CANVAS LOCK — ZERO DRIFT FROM head_crop.png]
+- Canvas & Anchor: Exact 1:1 square canvas on a pure solid flat #FFFFFF white background. ZERO text, ZERO labels, ZERO borders, ZERO watermarks. Keep the EXACT same head size, neck-root position, shoulder width, and cardigan/collar placement.
+- Color & Exposure Lock: Sample every color directly from head_crop.png — exact same bright fair porcelain skin luminance, light airy pastel misty ice-blue hair (high brightness, low-medium saturation — NOT darker or purple), cream ribbed cardigan, light-wood button on viewer's RIGHT placket, misty blue-grey ribbed low-neck top, and dusty blue-grey side ribbon. Apply ZERO extra contrast boost, ZERO darkening, and ZERO warm/yellow color cast.
+
+[SUBTLE -10° TO -12° DOWNWARD PITCH — LOCKED CROWN HEIGHT & SOFT GENTLE EYES]
+- Head Pivot & Crown Height Lock (CRITICAL): Strictly symmetrical front-facing (0° yaw, 0° roll), pivoting gently forward/downward around the neck joint by only 10°–12°. The top of her head/crown MUST stay at or slightly BELOW the crown height of head_crop.png (NEVER expand or grow taller upward). Her delicate chin tucks slightly lower toward her collarbone, slightly shortening the visible neck with a soft delicate shadow under the chin.
+- Warm, Soft, Unchanged Gentle Expression (CRITICAL): Preserve 100% of her serene, warm, cute, gentle open anime eyes and bright sparkling iris highlights from head_crop.png, looking softly and warmly toward the viewer. Upper eyelids MUST remain open and naturally arched (do NOT flatten or droop heavy eyelids over the top half of the irises; NO glaring, NO gloomy/dark/smug/sanpaku stare; keep light airy bangs gently parted so strands do NOT stab heavily over the pupil centers).
+- Natural Subtle Downward Perspective: Slightly more of the upper hair crown/parting shows as the head tips gently forward; brows, eyes, tiny nose dot, and gentle ~15% closed smiling mouth follow a very subtle downward-curving arc (︶) while keeping a soft, cute, natural jawline (not overly sharp or pointy).
+- True 3D Cat-Ear Forward Tilt (CRITICAL): Both bare velvety misty-blue cat ears tip slightly forward with the skull, sitting at or slightly lower than neutral height — showing slightly more of the fluffy pale-blue upper ear-back slope while the pale-pink inner ear openings angle slightly narrower (do NOT make the cat ears taller or more upright than head_crop.png).
+- Identity (100% unchanged, viewer's perspective): Viewer's LEFT = warm amber-gold eye (#E09F35) + snow-white hair lock draping down over her left collar; viewer's RIGHT = ice-cyan blue eye (#3CB0E5) + tiny beauty mark beneath outer corner + dusty blue-grey slim criss-cross side ribbon hairclip; NO human ears visible.
+```
+
+#### 参考稿 H7 / H8 · 抬头与低头去前发版（推荐同步生成，标定精度 < 1 px）
+- `assets/models/<id>/sheets/head_turn/pitch_up_clear.png`（**只上传定稿后的 `pitch_up.png`**）
+- `assets/models/<id>/sheets/head_turn/pitch_down_clear.png`（**只上传定稿后的 `pitch_down.png`**）
+- 直接复用上方 **H3 / H4 通用像素锁定去发提示词** 即可（只需把第一句 `three-quarter anime bust` 改成 `front-facing tilted anime bust`，其余 100% 不动；如果只想先出 H5/H6 两张有发版让我先验收角度与色彩，也可以等确认满意后再 1 分钟补 H7/H8！）。
 
 #### Step 4 出图验收 5 眼自查（通过后再进入 Step 5）
 1. **画幅与颈根重合**：把 `head_crop.png`、`yaw_L.png`、`yaw_R.png` 轮流切图对照，头顶猫耳高度、头部大小、颈根和针织领口几乎不动；
