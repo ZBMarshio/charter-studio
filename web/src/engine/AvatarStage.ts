@@ -576,6 +576,8 @@ export class AvatarStage implements AvatarStageController {
       if (!visible) {
         for (const id of entry.layerIds ?? []) this.disabledLayerIds.add(id);
         for (const extra of entry.extraLayers ?? []) this.disabledLayerIds.add(extra.id);
+      } else if ('hideLayerIds' in entry && entry.hideLayerIds) {
+        for (const id of entry.hideLayerIds) this.disabledLayerIds.add(id);
       }
     };
 
@@ -1374,7 +1376,8 @@ export class AvatarStage implements AvatarStageController {
       }
 
       const follows = splitHair && headCtx.calibration && (id === 'hair_back' ||
-        id === 'hair_bow' || id === 'ear_L' || id === 'ear_R' || id.startsWith('hair_front_'));
+        id === 'hair_bow' || id === 'ear_L' || id === 'ear_R' || id.startsWith('hair_front_') ||
+        (rt.config.slot === 'accessory' && rt.config.parent === 'head'));
       if (follows) {
         const ear = id === 'ear_L' || id === 'ear_R';
         const side = ear ? (id === 'ear_L' ? -1 : 1) : id === 'hair_bow' && !knitMotion ? 1 : 0;
@@ -1625,15 +1628,18 @@ export class AvatarStage implements AvatarStageController {
       }
 
       else if (knitMotion && (id === 'hair_front_L' || id === 'hair_front_C' ||
-        id === 'hair_front_R' || id === 'hair_bow')) {
+        id === 'hair_front_R' || id === 'hair_bow' || id === 'santa_hat')) {
         const left = id === 'hair_front_L';
         const ribbon = id === 'hair_bow';
         const anchor = left ? rt.config.pivot : knitCenter.config.pivot;
         sampleHeadWarpAt(anchor.x, anchor.y, this.tmpVec);
         const [gx, gy] = this.tmpVec;
         const chain = left ? sideLA : sideRA;
+        const crown = knitCenter.softMesh.frame;
         rt.softMesh.updateVertices((rx, ry, _u, v, out, idx) => {
-          projectKnitHair(rx, ry, v, left, headCtx, gx, gy, followX, followY,
+          // Keep the brim on the same warp as the crown, extending the root above it.
+          const hairV = id === 'santa_hat' ? Math.max(0, (ry - crown.y) / crown.height) : v;
+          projectKnitHair(rx, ry, hairV, left, headCtx, gx, gy, followX, followY,
             chain.upper, chain.lower, bangsVal, hairBounceVal, this.options.physicsEnabled,
             ribbon ? bowA.upper : 0, ribbon ? bowA.lower : 0, out, idx);
         });
@@ -2106,6 +2112,8 @@ export class AvatarStage implements AvatarStageController {
               y += (-Math.abs(bowA.lower) * 3.5 + hairBounceVal * 6) * swing * scale;
             }
             projectHeadPoint(x, y, depthX, depthY, 0.08, headCtx, out, idx);
+            out[idx] += followX;
+            out[idx + 1] += followY;
           });
         }
       }

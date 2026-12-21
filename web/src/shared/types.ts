@@ -360,6 +360,8 @@ export interface AccessoryManifestEntry {
   defaultVisible: boolean;
   /** Existing rig layer IDs controlled by this accessory toggle */
   layerIds?: string[];
+  /** Existing rig layer IDs hidden while this accessory is visible (e.g. covered ear under a tilted hat) */
+  hideLayerIds?: string[];
   /** Standalone LayerConfig entries injected for this accessory */
   extraLayers?: LayerConfig[];
 }

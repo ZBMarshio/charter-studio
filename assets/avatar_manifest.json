@@ -87,6 +87,27 @@
           "name": "开衫前景微摆层",
           "defaultVisible": true,
           "layerIds": ["cardigan_front"]
+        },
+        {
+          "id": "santa_hat",
+          "name": "迷你圣诞帽",
+          "defaultVisible": true,
+          "layerIds": ["santa_hat"],
+          "extraLayers": [
+            {
+              "id": "santa_hat",
+              "name": "迷你圣诞帽",
+              "file": "/assets/models/casual_knit/layers/19_santa_hat.png",
+              "zIndex": 125,
+              "parent": "head",
+              "visible": true,
+              "maskBy": null,
+              "pivot": { "x": 1024, "y": 171 },
+              "bbox": { "x": 940, "y": 76, "width": 152, "height": 115 },
+              "parallax": { "x": -26, "y": -28 },
+              "physics": null
+            }
+          ]
         }
       ],
       "overlays": [],

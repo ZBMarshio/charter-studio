@@ -5,12 +5,19 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const ROOT_DIR = path.resolve(__dirname, '..');
-const DIST_DIR = path.join(ROOT_DIR, 'web', 'dist');
-const ASSETS_DIR = path.join(ROOT_DIR, 'assets');
+app.setName('Charter Studio');
+
+const IS_PACKAGED = app.isPackaged;
+const ROOT_DIR = IS_PACKAGED ? path.dirname(process.execPath) : path.resolve(__dirname, '..');
+const DIST_DIR = IS_PACKAGED
+  ? path.join(process.resourcesPath, 'web-dist')
+  : path.join(ROOT_DIR, 'web', 'dist');
+const ASSETS_DIR = IS_PACKAGED
+  ? path.join(process.resourcesPath, 'assets')
+  : path.join(ROOT_DIR, 'assets');
 const TRAY_ICON_PATH = path.join(ASSETS_DIR, 'charter_studio.png');
 
-const IS_DEV = process.argv.includes('--dev');
+const IS_DEV = !IS_PACKAGED && process.argv.includes('--dev');
 const DEFAULT_PORT = 17321;
 const PANEL_EXTRA_WIDTH = 352;
 const TOPMOST_LEVEL = 'screen-saver';
@@ -282,7 +289,7 @@ function relaunchAsAdmin() {
     }, HANDOFF_TIMEOUT_MS);
 
     const launchArgs = [
-      __dirname,
+      ...(IS_PACKAGED ? [] : [__dirname]),
       ...(IS_DEV ? ['--dev'] : []),
       `--replace-port=${addr.port}`,
       `--replace-token=${token}`,

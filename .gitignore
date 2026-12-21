@@ -2,6 +2,7 @@
 node_modules/
 web/dist/
 desktop/dist/
+release/
 
 # Local quarantine, handover notes & temporary QA outputs
 _unused_trash/
