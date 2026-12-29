@@ -206,6 +206,7 @@ export interface ExpressionPreset {
   hotkey: string;
   params: Partial<AvatarParams>;
   overlays?: string[];
+  tailMode?: TailMotionMode;
 }
 
 export const DEFAULT_EXPRESSION_PRESETS: ExpressionPreset[] = [
@@ -214,6 +215,7 @@ export const DEFAULT_EXPRESSION_PRESETS: ExpressionPreset[] = [
     name: '冷萌默认',
     hotkey: '1',
     params: { ...DEFAULT_AVATAR_PARAMS },
+    tailMode: 'idle',
   },
   {
     id: 'fang_smile',
@@ -285,6 +287,46 @@ export const DEFAULT_EXPRESSION_PRESETS: ExpressionPreset[] = [
       blush: 0.42,
       earFlatten: 0.35,
       tailSwing: 0.65,
+    },
+  },
+  {
+    id: 'happy_tail_wag',
+    name: '开心眯眼摇尾',
+    hotkey: '6',
+    tailMode: 'happy',
+    params: {
+      headRoll: 0.12,
+      headPitch: 0.04,
+      eyeOpenL: 0,
+      eyeOpenR: 0,
+      browY: 0.24,
+      mouthOpen: 0.36,
+      mouthSmile: 0.92,
+      mouthFang: 0.5,
+      blush: 0.48,
+      earTwitchL: 0.22,
+      earTwitchR: 0.22,
+    },
+  },
+  {
+    id: 'smug_giggle',
+    name: '偷笑坏笑',
+    hotkey: '7',
+    params: {
+      headRoll: -0.14,
+      headYaw: 0.18,
+      headPitch: -0.08,
+      eyeOpenL: 0.56,
+      eyeOpenR: 0.62,
+      eyeBallX: -0.45,
+      eyeBallY: 0.08,
+      browY: 0.1,
+      browForm: 0.42,
+      mouthOpen: 0.24,
+      mouthSmile: 0.8,
+      mouthFang: 0.9,
+      blush: 0.34,
+      earFlatten: 0.18,
     },
   },
 ];

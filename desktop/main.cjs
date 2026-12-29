@@ -1177,17 +1177,6 @@ ipcMain.on('widget:popup-context-menu', (event, payload) => {
       });
     }
   }
-  if (Array.isArray(p.overlays) && p.overlays.length > 0) {
-    if (wardrobeItems.length > 0) wardrobeItems.push({ type: 'separator' });
-    for (const ov of p.overlays) {
-      wardrobeItems.push({
-        label: ov.name,
-        type: 'checkbox',
-        checked: Boolean(ov.visible),
-        click: () => sendAction('overlay', { id: ov.id, visible: !ov.visible }),
-      });
-    }
-  }
   if (wardrobeItems.length > 0) {
     template.push({ label: '形态与装扮', submenu: wardrobeItems });
   }

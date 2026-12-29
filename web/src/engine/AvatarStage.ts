@@ -114,6 +114,7 @@ function getMeshGridSize(id: string): [number, number] {
     case 'neck':
       return [9, 7];
     case 'hair_bow':
+    case 'xmas_ribbon':
       return [9, 11];
     case 'ear_L':
     case 'ear_R':
@@ -427,6 +428,7 @@ export class AvatarStage implements AvatarStageController {
   private silhouetteW = 0;
   private silhouetteH = 0;
   private silhouetteMask: Uint8Array | null = null;
+  private baseTailModeBeforePreset: StageOptions['tailMode'] | null = null;
 
   // Pivot drag state
   private draggingPivotId: string | null = null;
@@ -770,7 +772,7 @@ export class AvatarStage implements AvatarStageController {
       texById.set(layer.id, tex);
       const knit = this.activeSkinId === 'casual_knit' && rig.canvas.width === 2048 && rig.canvas.height === 3072;
       const knitHair = knit && layer.id.startsWith('hair_front_');
-      const sharedFrame = knit && (layer.id === 'hair_front_R' || layer.id === 'hair_bow')
+      const sharedFrame = knit && (layer.id === 'hair_front_R' || layer.id === 'hair_bow' || layer.id === 'xmas_ribbon')
         ? centerFrame : undefined;
       const [vx, vy] = knitHair || sharedFrame ? [23, 31] : getMeshGridSize(layer.id);
       const softMesh = new SoftMesh(tex, sharedFrame ?? layer.bbox, rig.canvas.width, rig.canvas.height, vx, vy, 4);
@@ -1376,11 +1378,12 @@ export class AvatarStage implements AvatarStageController {
       }
 
       const follows = splitHair && headCtx.calibration && (id === 'hair_back' ||
-        id === 'hair_bow' || id === 'ear_L' || id === 'ear_R' || id.startsWith('hair_front_') ||
-        (rt.config.slot === 'accessory' && rt.config.parent === 'head'));
+        id === 'hair_bow' || id === 'xmas_ribbon' || id === 'ear_L' || id === 'ear_R' || id.startsWith('hair_front_') ||
+        ((rt.config.slot === 'accessory' || rt.config.slot === 'overlay') && rt.config.parent === 'head'));
       if (follows) {
         const ear = id === 'ear_L' || id === 'ear_R';
-        const side = ear ? (id === 'ear_L' ? -1 : 1) : id === 'hair_bow' && !knitMotion ? 1 : 0;
+        const isBow = id === 'hair_bow' || id === 'xmas_ribbon';
+        const side = ear ? (id === 'ear_L' ? -1 : 1) : isBow && !knitMotion ? 1 : 0;
         // Shared anchor for all three overlapping fringe paintings.
         skullOffset(headCtx, side, ear ? .75 : id === 'hair_back' ? .55 : .85, this.attachment);
       }
@@ -1628,9 +1631,10 @@ export class AvatarStage implements AvatarStageController {
       }
 
       else if (knitMotion && (id === 'hair_front_L' || id === 'hair_front_C' ||
-        id === 'hair_front_R' || id === 'hair_bow' || id === 'santa_hat')) {
+        id === 'hair_front_R' || id === 'hair_bow' || id === 'xmas_ribbon' || id === 'santa_hat')) {
         const left = id === 'hair_front_L';
-        const ribbon = id === 'hair_bow';
+        const ribbon = id === 'hair_bow' || id === 'xmas_ribbon';
+        const isHat = id === 'santa_hat';
         const anchor = left ? rt.config.pivot : knitCenter.config.pivot;
         sampleHeadWarpAt(anchor.x, anchor.y, this.tmpVec);
         const [gx, gy] = this.tmpVec;
@@ -1638,9 +1642,11 @@ export class AvatarStage implements AvatarStageController {
         const crown = knitCenter.softMesh.frame;
         rt.softMesh.updateVertices((rx, ry, _u, v, out, idx) => {
           // Keep the brim on the same warp as the crown, extending the root above it.
-          const hairV = id === 'santa_hat' ? Math.max(0, (ry - crown.y) / crown.height) : v;
+          const hairV = isHat ? Math.max(0, (ry - crown.y) / crown.height) : v;
           projectKnitHair(rx, ry, hairV, left, headCtx, gx, gy, followX, followY,
-            chain.upper, chain.lower, bangsVal, hairBounceVal, this.options.physicsEnabled,
+            isHat ? 0 : chain.upper, isHat ? 0 : chain.lower,
+            isHat ? 0 : bangsVal, isHat ? 0 : hairBounceVal,
+            isHat ? false : this.options.physicsEnabled,
             ribbon ? bowA.upper : 0, ribbon ? bowA.lower : 0, out, idx);
         });
       }
@@ -1763,7 +1769,7 @@ export class AvatarStage implements AvatarStageController {
       }
 
       // === VELVET HAIR BOW + GRAVITY-DRAPING FLUTTERING RIBBON TAILS ===
-      else if (id === 'hair_bow') {
+      else if (id === 'hair_bow' || id === 'xmas_ribbon') {
         const knotX = rt.config.pivot.x;
         const knotY = rt.config.pivot.y;
         sampleHeadWarpAt(knotX, knotY, this.tmpVec);
@@ -1822,8 +1828,16 @@ export class AvatarStage implements AvatarStageController {
           const y = scleraY(ry, u, v, closeLineY, openScale, smileLift);
           projectEyePoint(rx, y, socket, headCtx, out, idx);
         });
-      } else if (id === 'iris_L' || id === 'iris_R') {
-        const isL = id === 'iris_L';
+      } else if (
+        id === 'iris_L' ||
+        id === 'iris_R' ||
+        (rt.config.slot === 'overlay' &&
+          (rt.config.parent === 'eye_L' || rt.config.parent === 'eye_R') &&
+          Boolean(rt.config.maskBy))
+      ) {
+        const isL = id === 'iris_L' || rt.config.parent === 'eye_L';
+        const refIris = this.layers.get(isL ? 'iris_L' : 'iris_R') ?? rt;
+        const irisBbox = refIris.config.bbox;
         const openVal = isL ? openL : openR;
         const socket = isL ? leftSocket : rightSocket;
         const closeAmt = openVal < 0.14 ? clamp((0.14 - openVal) / 0.08, 0, 1) : 0;
@@ -1834,17 +1848,17 @@ export class AvatarStage implements AvatarStageController {
 
         // Natural anime gaze travel + subtle liquid eye-jelly bounce — clipped cleanly inside curved almond sclera!
         const gazeMult = tuning.eyeGazeScale ?? 1.0;
-        const maxGazeX = Math.min(18 * gazeMult, Math.max(11 * gazeMult, bbox.width * 0.19));
-        const maxGazeUp = Math.min(12 * gazeMult, Math.max(7 * gazeMult, bbox.height * 0.14));
-        const maxGazeDown = Math.min(8 * gazeMult, Math.max(5 * gazeMult, bbox.height * 0.1));
+        const maxGazeX = Math.min(18 * gazeMult, Math.max(11 * gazeMult, irisBbox.width * 0.19));
+        const maxGazeUp = Math.min(12 * gazeMult, Math.max(7 * gazeMult, irisBbox.height * 0.14));
+        const maxGazeDown = Math.min(8 * gazeMult, Math.max(5 * gazeMult, irisBbox.height * 0.1));
         const rawGazeX = effEyeBallX * maxGazeX + jellyX * 1.4 * scale;
         const rawGazeY =
           (p.eyeBallY >= 0 ? -p.eyeBallY * maxGazeUp : -p.eyeBallY * maxGazeDown) + jellyY * 1.1 * scale;
         const gazeX = clamp(rawGazeX, -maxGazeX * 1.05, maxGazeX * 1.05);
         const gazeY = clamp(rawGazeY, -maxGazeUp * 1.05, maxGazeDown * 1.05);
         const surpriseShrink = openVal > 1.03 ? 1 - (openVal - 1.03) * 0.18 : 1;
-        const cx = rt.center.x;
-        const cy = rt.center.y;
+        const cx = refIris.center.x;
+        const cy = refIris.center.y;
 
         // Roll the iris over the globe. Its disc contracts at the edge of a
         // glance but stays rounder than the surrounding far eyelids.
@@ -2270,7 +2284,20 @@ export class AvatarStage implements AvatarStageController {
   }
 
   public resetParams(): void {
+    cancelAnimationFrame(this.presetAnimFrame);
+    this.presetAnimFrame = 0;
     this.params = { ...DEFAULT_AVATAR_PARAMS };
+    const skin = this.getActiveSkinEntry();
+    if (skin?.overlays) {
+      for (const ov of skin.overlays) {
+        this.overlayVisibility.set(ov.id, ov.defaultVisible ?? false);
+      }
+      this.rebuildDisabledLayerSet();
+    }
+    this.baseTailModeBeforePreset = null;
+    if (this.options.tailMode !== 'idle') {
+      this.options = { ...this.options, tailMode: 'idle' };
+    }
     this.panX = 0;
     this.panY = 0;
     this.hairBackChain.reset();
@@ -2302,6 +2329,7 @@ export class AvatarStage implements AvatarStageController {
 
   public setOptions(partial: Partial<StageOptions>): void {
     if (partial.headPoseCalibrationEnabled === false) this.resetFringe();
+    if (partial.tailMode !== undefined) this.baseTailModeBeforePreset = null;
     const prevBg = this.options.backgroundMode;
     const prevMode = this.options.trackingMode;
     Object.assign(this.options, partial);
@@ -2415,13 +2443,29 @@ export class AvatarStage implements AvatarStageController {
       this.setOptions({ trackingMode: 'manual' });
     }
 
-    // Apply preset-linked overlays if defined
-    if (preset.overlays) {
-      const targetSet = new Set(preset.overlays);
+    // Sync expression overlays (presets without overlays clear active expression overlays cleanly)
+    const targetSet = new Set(preset.overlays ?? []);
+    if (this.overlayVisibility.size > 0) {
       for (const key of this.overlayVisibility.keys()) {
         this.overlayVisibility.set(key, targetSet.has(key));
       }
       this.rebuildDisabledLayerSet();
+    }
+    if (preset.tailMode) {
+      if (preset.id === 'cool_default') {
+        this.baseTailModeBeforePreset = null;
+      } else if (this.baseTailModeBeforePreset === null) {
+        this.baseTailModeBeforePreset = this.options.tailMode;
+      }
+      if (this.options.tailMode !== preset.tailMode) {
+        this.options = { ...this.options, tailMode: preset.tailMode };
+      }
+    } else if (this.baseTailModeBeforePreset !== null) {
+      const restored = this.baseTailModeBeforePreset;
+      this.baseTailModeBeforePreset = null;
+      if (this.options.tailMode !== restored) {
+        this.options = { ...this.options, tailMode: restored };
+      }
     }
 
     const from = { ...this.params };

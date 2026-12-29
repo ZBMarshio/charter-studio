@@ -119,10 +119,17 @@ async function main() {
 
   if (!SKIP_WEB_BUILD || !fs.existsSync(path.join(WEB_DIST_DIR, 'index.html'))) {
     console.log('[1/7] Building web stage bundle...');
-    execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['--prefix', 'web', 'run', 'build'], {
-      cwd: ROOT,
-      stdio: 'inherit',
-    });
+    if (process.platform === 'win32') {
+      execFileSync(process.env.comspec || 'cmd.exe', ['/d', '/s', '/c', 'npm', '--prefix', 'web', 'run', 'build'], {
+        cwd: ROOT,
+        stdio: 'inherit',
+      });
+    } else {
+      execFileSync('npm', ['--prefix', 'web', 'run', 'build'], {
+        cwd: ROOT,
+        stdio: 'inherit',
+      });
+    }
   } else {
     console.log('[1/7] Using existing web/dist bundle (--skip-web-build).');
   }
@@ -231,10 +238,11 @@ async function main() {
     '   - 左键按住角色拖动：自由移动挂件位置',
     '   - 右键点击角色（或右下角系统托盘图标）：',
     '       * 切换驱动模式：摄像头面捕 / 鼠标跟随 / 手动滑块',
-    '       * 形态与装扮：切换皮肤、一键开关「迷你圣诞帽」等配饰',
+    '       * 形态与装扮：切换皮肤、一键开关「圣诞帽」「圣诞红白细丝带」等配饰',
     '       * 展示比例与尺寸：特写 / 半身 / 全身、小 / 中 / 大号',
     '       * 猫尾动态、快捷表情与置顶开关',
     '   - 快捷键：',
+    '       * 1–=：切换 12 套快捷表情预设',
     '       * H：展开 / 收起侧边控制台',
     '       * C：摄像头面捕回正基准面（戴眼镜用户推荐先按一次）',
     '       * R：复位姿态',

@@ -11,8 +11,9 @@ HANDOVER.md
 **/_qa_report.json
 *.log
 
-# Optional: raw green-screen source JPEGs (comment out if you want to version raw AI layers)
+# Optional: raw green-screen source JPEGs & extra character illustrations (local only)
 assets/models/**/raw_layers/
+assets/models/**/another/
 
 # Python, shortcuts & OS caches
 *.lnk

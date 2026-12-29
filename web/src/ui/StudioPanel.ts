@@ -1,6 +1,6 @@
 import {
-  AVATAR_PARAM_SPECS, DEFAULT_AVATAR_PARAMS, DEFAULT_EXPRESSION_PRESETS, TAIL_MOTION_MODES,
-  type AvatarParams, type AvatarStageController, type ParamGroup,
+  AVATAR_PARAM_SPECS, DEFAULT_AVATAR_PARAMS, TAIL_MOTION_MODES,
+  type AvatarParams, type AvatarStageController, type ExpressionPreset, type ParamGroup,
   type StageBackgroundMode, type StageOptions, type TrackingMode,
 } from '../shared/types';
 import { emblem, expression, framing, icon } from './artwork';
@@ -27,9 +27,7 @@ const SWITCHES = [
   ['headPoseCalibrationEnabled', '头部转向校正'],
   ['autoBreath', '自然呼吸'], ['autoBlink', '自动眨眼'], ['physicsEnabled', '二阶弹簧物理'],
 ] as const;
-const PRESETS = DEFAULT_EXPRESSION_PRESETS.map(preset => ({
-  ...preset, params: { ...DEFAULT_AVATAR_PARAMS, ...preset.params },
-}));
+type ResolvedPreset = ExpressionPreset & { params: AvatarParams };
 
 let instance = 0;
 
@@ -46,6 +44,9 @@ export class StudioPanel {
   private readonly curls = new Map<number, HTMLButtonElement>();
   private readonly events = new AbortController();
   private readonly unsubscribe: () => void;
+  private presetGrid?: HTMLElement;
+  private presetList: ResolvedPreset[] = [];
+  private presetSignature = '';
   private tab: Tab = 'control';
   private animation = 0;
   private poll = 0;
@@ -189,16 +190,9 @@ export class StudioPanel {
     page.append(modes, cameraNote);
 
     const presetGrid = el('div', 'sp-presets');
-    for (const preset of PRESETS) {
-      const tile = button('sp-preset', '');
-      tile.setAttribute('aria-label', preset.name);
-      tile.setAttribute('aria-keyshortcuts', preset.hotkey);
-      tile.title = `${preset.name} (${preset.hotkey})`;
-      tile.append(el('kbd', '', preset.hotkey), expression(preset.id), el('span', '', preset.name));
-      this.onClick(tile, () => this.applyPreset(preset));
-      this.presets.set(preset.id, tile);
-      presetGrid.append(tile);
-    }
+    this.presetGrid = presetGrid;
+    this.syncPresets();
+    this.optionViews.push(() => this.syncPresets());
     page.append(heading('表情预设', 'spark'), presetGrid);
 
     for (const [group, title] of GROUPS) {
@@ -268,8 +262,7 @@ export class StudioPanel {
       const hasSkins = (manifest?.skins.length ?? 0) > 1;
       const hasOutfits = (skin?.outfits?.length ?? 0) > 1;
       const accessories = skin?.accessories ?? [];
-      const overlays = skin?.overlays ?? [];
-      const anyControls = hasSkins || hasOutfits || accessories.length > 0 || overlays.length > 0;
+      const anyControls = hasSkins || hasOutfits || accessories.length > 0;
       wardrobeCard.hidden = !anyControls;
       if (!anyControls) return;
 
@@ -305,15 +298,6 @@ export class StudioPanel {
           const btn = button('sp-chip', item.name);
           pressed(btn, on);
           this.onClick(btn, () => this.controller.setAccessoryVisible(item.id, !on));
-          return btn;
-        }));
-      }
-      if (overlays.length > 0) {
-        addGroup('表情贴图', overlays.map(item => {
-          const on = state.overlays[item.id] ?? item.defaultVisible ?? false;
-          const btn = button('sp-chip', item.name);
-          pressed(btn, on);
-          this.onClick(btn, () => this.controller.setOverlayVisible(item.id, !on));
           return btn;
         }));
       }
@@ -415,12 +399,37 @@ export class StudioPanel {
     this.controller.resetParams();
   }
 
+  private syncPresets() {
+    if (!this.presetGrid) return;
+    const raw = this.controller.getExpressionPresets();
+    const sig = raw.map(p => `${p.id}:${p.hotkey}:${p.name}`).join('|');
+    if (sig === this.presetSignature) return;
+    this.presetSignature = sig;
+    this.presetList = raw.map(preset => ({
+      ...preset,
+      params: { ...DEFAULT_AVATAR_PARAMS, ...preset.params },
+    }));
+    this.presets.clear();
+    this.presetGrid.replaceChildren();
+    for (const preset of this.presetList) {
+      const tile = button('sp-preset', '');
+      tile.setAttribute('aria-label', preset.name);
+      tile.setAttribute('aria-keyshortcuts', preset.hotkey);
+      tile.title = `${preset.name} (${preset.hotkey})`;
+      tile.append(el('kbd', '', preset.hotkey), expression(preset.id), el('span', '', preset.name));
+      this.onClick(tile, () => this.applyPreset(preset));
+      this.presets.set(preset.id, tile);
+      this.presetGrid.append(tile);
+    }
+  }
+
   private readonly onShortcut = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable ||
         target.closest('input:not([type="range"]), textarea, select, [role="textbox"]'))) return;
-    const preset = PRESETS.find(item => item.hotkey === event.key);
+    this.syncPresets();
+    const preset = this.presetList.find(item => item.hotkey === event.key);
     const key = event.key.toLowerCase();
     if (!preset && key !== 'r' && key !== ' ') return;
     event.preventDefault();
@@ -436,34 +445,11 @@ export class StudioPanel {
     this.applying = undefined;
   }
 
-  private applyPreset(preset: typeof PRESETS[number]) {
+  private applyPreset(preset: ResolvedPreset) {
     this.stopPreset();
-    const from = this.controller.getParams();
-    const target = preset.params;
-    if (this.controller.getOptions().trackingMode !== 'manual') {
-      this.controller.setOptions({ trackingMode: 'manual' });
-    }
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      this.controller.setParams(target);
-      return;
-    }
     this.applying = preset.id;
-    const start = performance.now();
-    const step = (now: number) => {
-      const t = Math.min(1, Math.max(0, (now - start) / 180));
-      if (t === 1) {
-        this.applying = undefined;
-        this.animation = 0;
-        this.controller.setParams(target);
-        return;
-      }
-      const progress = t * t * (3 - 2 * t);
-      const next = { ...from };
-      for (const { key } of AVATAR_PARAM_SPECS) next[key] += (target[key] - from[key]) * progress;
-      this.controller.setParams(next);
-      this.animation = requestAnimationFrame(step);
-    };
-    this.animation = requestAnimationFrame(step);
+    this.controller.applyExpressionPreset(preset.id);
+    this.applying = undefined;
   }
 
   private renderOptions(options: StageOptions) {
@@ -473,11 +459,18 @@ export class StudioPanel {
 
   private renderParams(params: AvatarParams, options: StageOptions) {
     if (this.panel.hidden || this.tab !== 'control') return;
+    this.syncPresets();
     for (const [key, control] of this.params) control.sync(params[key]);
     for (const [value, chip] of this.curls) pressed(chip, Math.abs(params.tailTipCurl - value) < 0.04);
-    const current = this.applying ?? PRESETS.find(preset => AVATAR_PARAM_SPECS.every(({ key }) =>
-      (key === 'breath' && options.autoBreath) || Math.abs(preset.params[key] - params[key]) < 0.005,
-    ))?.id;
+    const activeOverlays = this.controller.getWardrobeState().overlays;
+    const current = this.applying ?? this.presetList.find(preset => {
+      const expected = new Set(preset.overlays ?? []);
+      const overlaysMatch = Object.entries(activeOverlays).every(([id, on]) => Boolean(on) === expected.has(id));
+      if (!overlaysMatch) return false;
+      return AVATAR_PARAM_SPECS.every(({ key }) =>
+        (key === 'breath' && options.autoBreath) || Math.abs(preset.params[key] - params[key]) < 0.005,
+      );
+    })?.id;
     for (const [id, tile] of this.presets) pressed(tile, id === current);
   }
 

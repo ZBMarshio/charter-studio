@@ -90,28 +90,286 @@
         },
         {
           "id": "santa_hat",
-          "name": "迷你圣诞帽",
-          "defaultVisible": true,
+          "name": "圣诞帽",
+          "defaultVisible": false,
           "layerIds": ["santa_hat"],
+          "hideLayerIds": ["ear_R"],
           "extraLayers": [
             {
               "id": "santa_hat",
-              "name": "迷你圣诞帽",
-              "file": "/assets/models/casual_knit/layers/19_santa_hat.png",
+              "name": "圣诞帽",
+              "file": "/assets/models/casual_knit/layers/19b_santa_hat_ear.png",
               "zIndex": 125,
               "parent": "head",
               "visible": true,
               "maskBy": null,
-              "pivot": { "x": 1024, "y": 171 },
-              "bbox": { "x": 940, "y": 76, "width": 152, "height": 115 },
-              "parallax": { "x": -26, "y": -28 },
+              "pivot": { "x": 1138, "y": 248 },
+              "bbox": { "x": 992, "y": 102, "width": 347, "height": 271 },
+              "parallax": { "x": 14, "y": 8 },
+              "physics": null
+            }
+          ]
+        },
+        {
+          "id": "xmas_ribbon",
+          "name": "圣诞红白细丝带",
+          "defaultVisible": false,
+          "layerIds": ["xmas_ribbon"],
+          "hideLayerIds": ["hair_bow"],
+          "extraLayers": [
+            {
+              "id": "xmas_ribbon",
+              "name": "圣诞红白细丝带",
+              "file": "/assets/models/casual_knit/layers/18b_xmas_ribbon.png",
+              "zIndex": 120,
+              "parent": "head",
+              "visible": true,
+              "maskBy": null,
+              "pivot": { "x": 1213.5, "y": 493.55 },
+              "bbox": { "x": 1179, "y": 393, "width": 67, "height": 291 },
+              "parallax": { "x": 16, "y": 9 },
+              "physics": {
+                "stiffness": 52,
+                "damping": 6.0,
+                "mass": 0.7,
+                "maxAngleDeg": 12,
+                "gravity": 0.2
+              }
+            }
+          ]
+        }
+      ],
+      "overlays": [
+        {
+          "id": "star_eyes",
+          "name": "星星眼特效",
+          "defaultVisible": false,
+          "extraLayers": [
+            {
+              "id": "overlay_star_eye_L",
+              "name": "左星星眼",
+              "file": "/assets/models/casual_knit/layers/20a_star_eye_L.png",
+              "zIndex": 65,
+              "parent": "eye_L",
+              "visible": true,
+              "maskBy": "eye_white_L",
+              "pivot": { "x": 949.5, "y": 475.5 },
+              "bbox": { "x": 919, "y": 443, "width": 62, "height": 66 },
+              "parallax": { "x": 14, "y": 8 },
+              "physics": null
+            },
+            {
+              "id": "overlay_star_eye_R",
+              "name": "右星星眼",
+              "file": "/assets/models/casual_knit/layers/20b_star_eye_R.png",
+              "zIndex": 66,
+              "parent": "eye_R",
+              "visible": true,
+              "maskBy": "eye_white_R",
+              "pivot": { "x": 1111.0, "y": 475.0 },
+              "bbox": { "x": 1080, "y": 442, "width": 62, "height": 66 },
+              "parallax": { "x": 14, "y": 8 },
+              "physics": null
+            }
+          ]
+        },
+        {
+          "id": "heart_eyes",
+          "name": "爱心眼特效",
+          "defaultVisible": false,
+          "extraLayers": [
+            {
+              "id": "overlay_heart_eye_L",
+              "name": "左爱心眼",
+              "file": "/assets/models/casual_knit/layers/21a_heart_eye_L.png",
+              "zIndex": 65,
+              "parent": "eye_L",
+              "visible": true,
+              "maskBy": "eye_white_L",
+              "pivot": { "x": 949.5, "y": 476.5 },
+              "bbox": { "x": 921, "y": 453, "width": 58, "height": 52 },
+              "parallax": { "x": 14, "y": 8 },
+              "physics": null
+            },
+            {
+              "id": "overlay_heart_eye_R",
+              "name": "右爱心眼",
+              "file": "/assets/models/casual_knit/layers/21b_heart_eye_R.png",
+              "zIndex": 66,
+              "parent": "eye_R",
+              "visible": true,
+              "maskBy": "eye_white_R",
+              "pivot": { "x": 1111.0, "y": 476.0 },
+              "bbox": { "x": 1082, "y": 453, "width": 58, "height": 52 },
+              "parallax": { "x": 14, "y": 8 },
+              "physics": null
+            }
+          ]
+        },
+        {
+          "id": "sweat_drop",
+          "name": "额角流汗",
+          "defaultVisible": false,
+          "extraLayers": [
+            {
+              "id": "overlay_sweat_drop",
+              "name": "额角流汗",
+              "file": "/assets/models/casual_knit/layers/22_sweat_drop.png",
+              "zIndex": 126,
+              "parent": "head",
+              "visible": true,
+              "maskBy": null,
+              "pivot": { "x": 1166.0, "y": 336.0 },
+              "bbox": { "x": 1136, "y": 283, "width": 66, "height": 111 },
+              "parallax": { "x": -16, "y": -18 },
+              "physics": null
+            }
+          ]
+        },
+        {
+          "id": "gloom_lines",
+          "name": "无语黑线",
+          "defaultVisible": false,
+          "extraLayers": [
+            {
+              "id": "overlay_gloom_lines",
+              "name": "无语黑线",
+              "file": "/assets/models/casual_knit/layers/23_gloom_lines.png",
+              "zIndex": 124,
+              "parent": "head",
+              "visible": true,
+              "maskBy": null,
+              "pivot": { "x": 1030.0, "y": 363.0 },
+              "bbox": { "x": 878, "y": 268, "width": 304, "height": 190 },
+              "parallax": { "x": -16, "y": -18 },
+              "physics": null
+            }
+          ]
+        },
+        {
+          "id": "sunglasses",
+          "name": "像素墨镜",
+          "defaultVisible": false,
+          "extraLayers": [
+            {
+              "id": "overlay_sunglasses",
+              "name": "像素墨镜",
+              "file": "/assets/models/casual_knit/layers/24_sunglasses.png",
+              "zIndex": 127,
+              "parent": "head",
+              "visible": true,
+              "maskBy": null,
+              "pivot": { "x": 1030, "y": 474 },
+              "bbox": { "x": 870, "y": 439, "width": 320, "height": 70 },
+              "parallax": { "x": 4, "y": -4 },
               "physics": null
             }
           ]
         }
       ],
-      "overlays": [],
-      "extraExpressions": []
+      "extraExpressions": [
+        {
+          "id": "star_eyes",
+          "name": "星星眼",
+          "hotkey": "8",
+          "overlays": ["star_eyes"],
+          "tailMode": "happy",
+          "params": {
+            "headPitch": 0.06,
+            "headRoll": 0.08,
+            "eyeOpenL": 1.08,
+            "eyeOpenR": 1.08,
+            "browY": 0.36,
+            "mouthOpen": 0.44,
+            "mouthSmile": 0.86,
+            "mouthFang": 0.45,
+            "blush": 0.44,
+            "earTwitchL": 0.32,
+            "earTwitchR": 0.32
+          }
+        },
+        {
+          "id": "heart_eyes",
+          "name": "爱心眼",
+          "hotkey": "9",
+          "overlays": ["heart_eyes"],
+          "tailMode": "happy",
+          "params": {
+            "headRoll": -0.12,
+            "headPitch": -0.06,
+            "eyeOpenL": 1.04,
+            "eyeOpenR": 1.04,
+            "browY": 0.22,
+            "browForm": -0.22,
+            "mouthOpen": 0.24,
+            "mouthSmile": 0.86,
+            "blush": 0.72,
+            "earFlatten": 0.12
+          }
+        },
+        {
+          "id": "sweat_awkward",
+          "name": "流汗尴尬",
+          "hotkey": "0",
+          "overlays": ["sweat_drop"],
+          "params": {
+            "headRoll": -0.08,
+            "headYaw": -0.14,
+            "eyeOpenL": 0.88,
+            "eyeOpenR": 0.88,
+            "eyeBallX": 0.58,
+            "eyeBallY": 0.14,
+            "browY": 0.08,
+            "browForm": -0.58,
+            "mouthOpen": 0.08,
+            "mouthSmile": -0.26,
+            "blush": 0.36,
+            "earFlatten": 0.44
+          }
+        },
+        {
+          "id": "speechless_gloom",
+          "name": "无语黑线",
+          "hotkey": "-",
+          "overlays": ["gloom_lines"],
+          "tailMode": "manual",
+          "params": {
+            "headPitch": 0.1,
+            "headYaw": -0.16,
+            "headRoll": 0.03,
+            "eyeOpenL": 0.48,
+            "eyeOpenR": 0.48,
+            "eyeBallX": 0.1,
+            "eyeBallY": -0.26,
+            "browY": -0.12,
+            "browForm": -0.34,
+            "mouthOpen": 0,
+            "mouthSmile": -0.92,
+            "blush": 0,
+            "earFlatten": 0.48
+          }
+        },
+        {
+          "id": "cool_sunglasses",
+          "name": "像素墨镜",
+          "hotkey": "=",
+          "overlays": ["sunglasses"],
+          "params": {
+            "headPitch": 0.14,
+            "headYaw": 0.16,
+            "headRoll": -0.08,
+            "eyeOpenL": 0.86,
+            "eyeOpenR": 0.86,
+            "browY": 0.1,
+            "browForm": 0.25,
+            "mouthOpen": 0.12,
+            "mouthSmile": 0.62,
+            "mouthFang": 0.5,
+            "blush": 0.08,
+            "earFlatten": 0.05
+          }
+        }
+      ]
     },
     {
       "id": "chibi",

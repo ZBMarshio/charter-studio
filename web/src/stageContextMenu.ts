@@ -230,12 +230,11 @@ export function mountStageContextMenu(deps: StageContextMenuDeps): { destroy(): 
     camSec.appendChild(camRow);
     menu.appendChild(camSec);
 
-    // 4. Wardrobe & extensible slots (Skins / Outfits / Accessories / Overlays)
+    // 4. Wardrobe & extensible slots (Skins / Outfits / Accessories)
     const hasMultiSkins = (manifest?.skins.length ?? 0) > 1;
     const hasMultiOutfits = (skin?.outfits?.length ?? 0) > 1;
     const accessories = skin?.accessories ?? [];
-    const overlays = skin?.overlays ?? [];
-    if (hasMultiSkins || hasMultiOutfits || accessories.length > 0 || overlays.length > 0) {
+    if (hasMultiSkins || hasMultiOutfits || accessories.length > 0) {
       const wardSec = makeSection('形态与装扮');
       if (hasMultiSkins && manifest) {
         const row = document.createElement('div');
@@ -269,7 +268,7 @@ export function mountStageContextMenu(deps: StageContextMenuDeps): { destroy(): 
         }
         wardSec.appendChild(row);
       }
-      if (accessories.length > 0 || overlays.length > 0) {
+      if (accessories.length > 0) {
         const row = document.createElement('div');
         row.className = 'ctx-wrap-row';
         for (const acc of accessories) {
@@ -281,19 +280,6 @@ export function mountStageContextMenu(deps: StageContextMenuDeps): { destroy(): 
           btn.textContent = `${on ? '✓ ' : ''}${acc.name}`;
           btn.onclick = () => {
             deps.controller.setAccessoryVisible(acc.id, !on);
-            render();
-          };
-          row.appendChild(btn);
-        }
-        for (const ov of overlays) {
-          const on = wardrobe.overlays[ov.id] ?? ov.defaultVisible ?? false;
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'ctx-chip';
-          btn.classList.toggle('active', on);
-          btn.textContent = `${on ? '✦ ' : ''}${ov.name}`;
-          btn.onclick = () => {
-            deps.controller.setOverlayVisible(ov.id, !on);
             render();
           };
           row.appendChild(btn);
@@ -467,11 +453,7 @@ export function mountStageContextMenu(deps: StageContextMenuDeps): { destroy(): 
         name: a.name,
         visible: wardrobe.accessories[a.id] ?? a.defaultVisible,
       })),
-      overlays: (skin?.overlays ?? []).map((ov) => ({
-        id: ov.id,
-        name: ov.name,
-        visible: wardrobe.overlays[ov.id] ?? ov.defaultVisible ?? false,
-      })),
+      overlays: [],
     };
   };
 

@@ -30,6 +30,7 @@ interface SavedPrefs {
   cameraOffsetY?: number;
   skinId?: string;
   outfitId?: string | null;
+  accessoriesBySkin?: Record<string, Record<string, boolean>>;
   mirrored?: boolean;
   privacyMode?: boolean;
 }
@@ -445,7 +446,7 @@ async function bootstrap(): Promise<void> {
     stageHost.appendChild(errDiv);
   }
 
-  // Restore saved/URL skin & outfit cleanly if available
+  // Restore saved/URL skin, outfit, and per-skin accessories cleanly if available
   const reqSkin = query.get('skin') ?? savedPrefs.skinId;
   if (reqSkin && reqSkin !== stage.getWardrobeState().skinId) {
     await stage.setSkin(reqSkin);
@@ -454,6 +455,28 @@ async function bootstrap(): Promise<void> {
   if (reqOutfit && reqOutfit !== stage.getWardrobeState().outfitId) {
     await stage.setOutfit(reqOutfit);
   }
+
+  let restoringAccessories = false;
+  const applySavedAccessories = (skinId: string, sourcePrefs?: SavedPrefs): void => {
+    const savedAcc = (sourcePrefs ?? loadSavedPrefs()).accessoriesBySkin?.[skinId];
+    if (!savedAcc || typeof savedAcc !== 'object') return;
+    const skin = stage.getManifest()?.skins.find((s) => s.id === skinId);
+    if (!skin?.accessories?.length) return;
+    const current = stage.getWardrobeState().accessories;
+    restoringAccessories = true;
+    try {
+      for (const acc of skin.accessories) {
+        const wanted = savedAcc[acc.id];
+        if (typeof wanted === 'boolean' && current[acc.id] !== wanted) {
+          stage.setAccessoryVisible(acc.id, wanted);
+        }
+      }
+    } finally {
+      restoringAccessories = false;
+    }
+  };
+  applySavedAccessories(stage.getWardrobeState().skinId, savedPrefs);
+  let lastPersistedSkinId = stage.getWardrobeState().skinId;
 
   const externalUI = uiModules['./ui/index.ts'];
   if (externalUI?.mountStudioUI) {
@@ -582,8 +605,14 @@ async function bootstrap(): Promise<void> {
 
   // Persist user preferences & update corner badge with active skin
   stage.subscribe((_params, options) => {
+    if (restoringAccessories) return;
     const manifest = stage.getManifest();
-    const wardrobe = stage.getWardrobeState();
+    let wardrobe = stage.getWardrobeState();
+    if (wardrobe.skinId !== lastPersistedSkinId) {
+      lastPersistedSkinId = wardrobe.skinId;
+      applySavedAccessories(wardrobe.skinId);
+      wardrobe = stage.getWardrobeState();
+    }
     const activeSkin = manifest?.skins.find((s) => s.id === wardrobe.skinId);
     const badgeSuffix = activeSkin?.badge ? `${activeSkin.badge} ATELIER` : '2K ATELIER';
     const nextTitle = `CHARTER STUDIO · ${badgeSuffix}`;
@@ -593,12 +622,17 @@ async function bootstrap(): Promise<void> {
     syncCleanTransparentBody();
     syncDesktopSkin(wardrobe.skinId);
     syncDesktopFraming(options.cameraZoom, options.cameraOffsetY);
+    const prevAccessoriesBySkin = loadSavedPrefs().accessoriesBySkin ?? {};
     const patch: Partial<SavedPrefs> = {
       tailMode: options.tailMode,
       cameraZoom: options.cameraZoom,
       cameraOffsetY: options.cameraOffsetY,
       skinId: wardrobe.skinId,
       outfitId: wardrobe.outfitId,
+      accessoriesBySkin: {
+        ...prevAccessoriesBySkin,
+        [wardrobe.skinId]: { ...wardrobe.accessories },
+      },
     };
     if (!isDesktopWidget) {
       patch.backgroundMode = options.backgroundMode;
